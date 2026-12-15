@@ -2660,7 +2660,7 @@ const SND = (() => {
   const ROOTS = [36.71, 36.71, 29.14, 32.70];          // D, D, B♭, C: one bar each
   const GHOST = { 7: 0.14, 9: 0.1, 15: 0.16 };
   const ARP = [0, 2, 4, 7, 5, 9, 7, 4];
-  let duck, musG, drumG, bassG, bassF, bassLfo, bassLfoG, subOsc, rumIn, rumG, mus = null, pulse = 0, drive = 0;
+  let duck, musG, drumG, bassG, bassF, bassLfo, bassLfoG, subOsc, reeseG, rumIn, rumG, mus = null, pulse = 0, drive = 0;
   // the climax is a change of harmony and a running line, not more noise:
   // B♭ – F – C – Dm (VI – III – VII – i), and a lead of short notes on a 3-3-2 pulse that climbs,
   // the fourth bar running up in sixteenths
@@ -2681,7 +2681,7 @@ const SND = (() => {
     const sh = ac.createWaveShaper(), cv = new Float32Array(1024);
     for (let i = 0; i < 1024; i++) cv[i] = Math.tanh(2.2 * (i / 511.5 - 1));
     sh.curve = cv;
-    const sawG = ac.createGain(); sawG.gain.value = 0.22;
+    const sawG = ac.createGain(); sawG.gain.value = 0.22; reeseG = sawG;
     for (const det of [-14, 13]) {
       const o = ac.createOscillator(); o.type = 'sawtooth'; o.detune.value = det; o.frequency.value = 73.42;
       o.connect(sawG); o.start(); bassOsc.push(o);
@@ -2693,16 +2693,16 @@ const SND = (() => {
     bassLfoG = ac.createGain(); bassLfoG.gain.value = 0; lfo.connect(bassLfoG); bassLfoG.connect(bassF.frequency); lfo.start();
     // the lead: a soft triangle with a little saw for edge and a sine for body, a slow vibrato, glide
     leadG = ac.createGain(); leadG.gain.value = 0;
-    const lf = ac.createBiquadFilter(); lf.type = 'lowpass'; lf.frequency.value = 3400; lf.Q.value = 1.2;
+    const lf = ac.createBiquadFilter(); lf.type = 'lowpass'; lf.frequency.value = 5200; lf.Q.value = 0.8;
     const vib = ac.createOscillator(), vg = ac.createGain(); vib.frequency.value = 5.8; vg.gain.value = 5; vib.connect(vg); vib.start();
-    for (const [type, det, g] of [['triangle', -5, 0.45], ['sawtooth', 7, 0.16], ['square', -9, 0.05]]) {
+    for (const [type, det, g] of [['triangle', -5, 0.42], ['sine', 7, 0.34], ['sine', 1205, 0.06]]) {     // glassy: triangle, sine, a faint octave
       const o = ac.createOscillator(), og = ac.createGain();
       o.type = type; o.frequency.value = D5; o.detune.value = det; og.gain.value = g;
       vg.connect(o.detune); o.connect(og); og.connect(lf); o.start(); leadOsc.push(o);
     }
     lf.connect(leadG); leadG.connect(musG);
-    const lr = ac.createGain(); lr.gain.value = 0.45; leadG.connect(lr); lr.connect(revIn);
-    const ld = ac.createGain(); ld.gain.value = 0.3; leadG.connect(ld); ld.connect(delIn);
+    const lr = ac.createGain(); lr.gain.value = 0.6; leadG.connect(lr); lr.connect(revIn);
+    const ld = ac.createGain(); ld.gain.value = 0.38; leadG.connect(ld); ld.connect(delIn);
     // the techno rumble: the kick through a short dark room, cut to the lows, pumped by the side-chain
     rumIn = ac.createGain();
     const rc = ac.createConvolver(); rc.buffer = makeIR(1.6, 1.8);
@@ -2739,16 +2739,34 @@ const SND = (() => {
     kicks.push(t);
   }
   function snare(t, v = 1) {
-    const o = ac.createOscillator(), g = dOut(0, 0.12 * v);
+    const air = mus && mus.level >= 5 ? 2.6 : 1;      // the excursion's snare opens into the room
+    const o = ac.createOscillator(), g = dOut(0, 0.12 * v * air);
     o.type = 'triangle'; o.frequency.setValueAtTime(230, t); o.frequency.exponentialRampToValueAtTime(170, t + 0.06);
     g.gain.setValueAtTime(0.35 * v, t); g.gain.exponentialRampToValueAtTime(1e-4, t + 0.09);
     o.connect(g); o.start(t); o.stop(t + 0.1);
-    nz(t, 'bandpass', 2000, 1500, 0.6, 0.17, 0.5 * v, 0, 0.18 * v);
+    nz(t, 'bandpass', air > 1 ? 2600 : 2000, 1500, 0.6, 0.17, 0.5 * v, 0, 0.18 * v * air);
   }
   const hat = (t, v, open = false) => nz(t, 'highpass', 8000, 8000, 0.8, open ? 0.15 : 0.03, 0.14 * v, 0.25, 0.04);
   const crash = (t) => nz(t, 'highpass', 4500, 3000, 0.5, 1.8, 0.16, 0, 0.5);
   const ride = (t, v = 1) => nz(t, 'highpass', 6500, 5200, 1.4, 0.32, 0.06 * v, -0.35, 0.08);
   const rim = (t) => nz(t, 'bandpass', 1700, 1500, 9, 0.05, 0.3, 0.3, 0.3);
+  // the excursion's air: maj9 / add9 chords on B♭ – F – C – Dm, soft sine and triangle voices high up,
+  // breathing with the kick, most of them in the reverb; and a glassy line sparkling between the notes
+  const CHORDS = [[0, 4, 7, 11, 14], [0, 4, 7, 14, 16], [0, 4, 7, 14, 19], [0, 3, 7, 10, 14]];
+  function airChord(t, root, chord, dur) {
+    const f = ac.createBiquadFilter(), h = ac.createBiquadFilter(), g = ac.createGain();
+    f.type = 'lowpass'; f.frequency.value = 6500; h.type = 'highpass'; h.frequency.value = 220;
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.03, t + 0.18);
+    g.gain.setValueAtTime(0.03, t + dur - 0.05); g.gain.exponentialRampToValueAtTime(1e-4, t + dur + 0.7);
+    for (const iv of chord) for (const [type, det] of [['sine', -6], ['triangle', 6]]) {
+      const o = ac.createOscillator(); o.type = type; o.frequency.value = root * 8 * Math.pow(2, iv / 12); o.detune.value = det;
+      o.connect(h); o.start(t); o.stop(t + dur + 0.8);
+    }
+    h.connect(f); f.connect(g); g.connect(duck);
+    const r = ac.createGain(); r.gain.value = 0.9; g.connect(r); r.connect(revIn);
+    const d = ac.createGain(); d.gain.value = 0.2; g.connect(d); d.connect(delIn);
+  }
+  const SPARK = [1, 2, 3, 4, 2, 3, 4, 1];
   function stab(t, root) {                           // a dark minor stab on the bar's root, ringing out in the delay
     const f = ac.createBiquadFilter(), g = ac.createGain();
     f.type = 'bandpass'; f.Q.value = 2.5; f.frequency.setValueAtTime(1500, t); f.frequency.exponentialRampToValueAtTime(420, t + 0.22);
@@ -2786,6 +2804,7 @@ const SND = (() => {
     bassG.gain.cancelScheduledValues(t);
     bassG.gain.setTargetAtTime(0.42, t, 0.004); bassG.gain.setTargetAtTime(0, t + len * STEP * 0.9, 0.025);
     bassLfoG.gain.setTargetAtTime(lv >= 4 ? 220 : 80, t, 0.1);
+    reeseG.gain.setTargetAtTime(lv >= 5 ? 0.035 : 0.22, t, 0.05);   // the excursion's bass is clean: the sub, a breath of saw
   }
   function leadNote(t, f, len) {
     for (const o of leadOsc) o.frequency.setTargetAtTime(f, t, 0.01);     // a quick slide into the note
@@ -2840,13 +2859,18 @@ const SND = (() => {
       if (L >= 3 && ph === 3 && s >= 13) snare(t, 0.3 + 0.15 * (s - 13));
     }
     if (L >= 3) {
-      if (L >= 5) { if (s % 2 === 0) bassNote(t, s % 4 === 2 ? root * 2 : root, 1.7, L); }   // rolling eighths, the octave on the off-beat
+      if (L >= 5) { if (s % 2 === 0) bassNote(t, s % 4 === 2 ? root * 4 : root * 2, 1.7, L); }   // rolling eighths of a clean sub, the octave on the off-beat
       else {
         if (s === 0) bassNote(t, root, 9, L);
         if (s === 10) bassNote(t, ph === 3 ? root * 1.5 : root, 6, L);
       }
     }
-    if (L >= 5) for (const [q, f, len] of MEL[mus.cbar % 4]) if (q === s) leadNote(t, f, len);
+    if (L >= 5) {
+      for (const [q, f, len] of MEL[mus.cbar % 4]) if (q === s) leadNote(t, f, len);
+      const ch = CHORDS[mus.cbar % 4];
+      if (s === 0) airChord(t, root, ch, STEP * 16);
+      if (s % 2 === 1) fm(root * 32 * Math.pow(2, ch[SPARK[(s >> 1)]] / 12), 4, 0.8, 0.22, 0.014, s % 4 === 1 ? -0.6 : 0.6, 0.55, 0.35, t - ac.currentTime);
+    }
     if (L === 4 && s % 2 === 0) fm(note(293.66, ARP[(s / 2 + bar * 3) % 8]), 2, 1.6, 0.35, 0.022, s % 4 ? 0.5 : -0.5, 0.3, 0.35, t - ac.currentTime);
   }
   function musicTick(rdt) {
