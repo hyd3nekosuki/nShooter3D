@@ -2548,7 +2548,7 @@ function clearNewFx() {
 // =====================================================================
 const SND = (() => {
   const KEY = 'nshooter3d.sound';
-  let ac = null, master, lp, revIn, delIn, pad, padF, noise, on = true;
+  let ac = null, master, lp, revIn, delIn, pad, padF, noise, sfxF, sfxD, on = true;
   try { on = localStorage.getItem(KEY) !== 'off'; } catch (e) {}
   const last = {}, played = {};
   const MINP = [0, 3, 5, 7, 10];                     // minor pentatonic
@@ -2580,10 +2580,10 @@ const SND = (() => {
     const rev = ac.createConvolver(); rev.buffer = makeIR(3.2, 2.6);
     revIn = ac.createGain(); const revOut = ac.createGain(); revOut.gain.value = 0.55;
     revIn.connect(rev); rev.connect(revOut); revOut.connect(master);
-    // ping-pong delay bus (dotted eighth at ~96 bpm), darkened on each repeat
+    // ping-pong delay bus (a dotted eighth of the music's tempo, so echoes land on the grid), darkened on each repeat
     delIn = ac.createGain();
     const dL = ac.createDelay(2), dR = ac.createDelay(2), fb = ac.createGain(), dlp = ac.createBiquadFilter();
-    dL.delayTime.value = 0.47; dR.delayTime.value = 0.47; fb.gain.value = 0.38; dlp.type = 'lowpass'; dlp.frequency.value = 2600;
+    dL.delayTime.value = STEP * 3; dR.delayTime.value = STEP * 3; fb.gain.value = 0.32; dlp.type = 'lowpass'; dlp.frequency.value = 2600;
     const mL = ac.createStereoPanner ? ac.createStereoPanner() : ac.createGain(), mR = ac.createStereoPanner ? ac.createStereoPanner() : ac.createGain();
     if (mL.pan) { mL.pan.value = -0.8; mR.pan.value = 0.8; }
     delIn.connect(dL); dL.connect(dlp); dlp.connect(dR); dR.connect(fb); fb.connect(dL);
@@ -2592,6 +2592,10 @@ const SND = (() => {
     const nd = noise.getChannelData(0);
     for (let i = 0; i < nd.length; i++) nd[i] = rnd() * 2 - 1;
     duck = ac.createGain(); duck.connect(master);     // side-chain: the kick pushes this down
+    // effects bus: a low-pass that follows the music (dark when quiet, wide open in the excursion),
+    // and a lighter side-chain of its own so the kick stays in front
+    sfxF = ac.createBiquadFilter(); sfxF.type = 'lowpass'; sfxF.frequency.value = 9000; sfxF.Q.value = 0.7;
+    sfxD = ac.createGain(); sfxF.connect(sfxD); sfxD.connect(master);
     // the core's pad: detuned saws on D minor, behind a filter that the glow opens
     pad = ac.createGain(); pad.gain.value = 0;
     padF = ac.createBiquadFilter(); padF.type = 'lowpass'; padF.frequency.value = 160; padF.Q.value = 2.5;
@@ -2617,7 +2621,7 @@ const SND = (() => {
     const g = ac.createGain();
     let o = g;
     if (ac.createStereoPanner) { const p = ac.createStereoPanner(); p.pan.value = clamp(pan || 0, -1, 1) * 0.75; g.connect(p); o = p; }
-    o.connect(master);
+    o.connect(sfxF);
     if (rev) { const s = ac.createGain(); s.gain.value = rev; o.connect(s); s.connect(revIn); }
     if (del) { const s = ac.createGain(); s.gain.value = del; o.connect(s); s.connect(delIn); }
     return g;
@@ -2635,13 +2639,13 @@ const SND = (() => {
     env(g, t, peak, 0.003, dur);
     c.start(t); m.start(t); c.stop(t + dur + 0.05); m.stop(t + dur + 0.05);
   }
-  function sweep(type, f0, f1, dur, peak, pan, rev = 0.2) {
-    const t = ac.currentTime, o = ac.createOscillator(), g = out(pan, rev);
+  function sweep(type, f0, f1, dur, peak, pan, rev = 0.2, at = 0) {
+    const t = ac.currentTime + at, o = ac.createOscillator(), g = out(pan, rev);
     o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur);
     o.connect(g); env(g, t, peak, 0.004, dur); o.start(t); o.stop(t + dur + 0.05);
   }
-  function hiss(f0, f1, q, dur, peak, pan, rev = 0.2, type = 'bandpass') {
-    const t = ac.currentTime, s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = out(pan, rev);
+  function hiss(f0, f1, q, dur, peak, pan, rev = 0.2, type = 'bandpass', at = 0) {
+    const t = ac.currentTime + at, s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = out(pan, rev);
     s.buffer = noise; f.type = type; f.Q.value = q;
     f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(f1, t + dur);
     s.connect(f); f.connect(g); env(g, t, peak, 0.002, dur);
@@ -2656,7 +2660,7 @@ const SND = (() => {
   const ROOTS = [36.71, 36.71, 29.14, 32.70];          // D, D, B♭, C: one bar each
   const GHOST = { 7: 0.14, 9: 0.1, 15: 0.16 };
   const ARP = [0, 2, 4, 7, 5, 9, 7, 4];
-  let duck, musG, drumG, bassG, bassF, bassLfo, bassLfoG, subOsc, mus = null, pulse = 0, drive = 0;
+  let duck, musG, drumG, bassG, bassF, bassLfo, bassLfoG, subOsc, rumIn, rumG, mus = null, pulse = 0, drive = 0;
   // the climax is a change of harmony and a running line, not more noise:
   // B♭ – F – C – Dm (VI – III – VII – i), and a lead of short notes on a 3-3-2 pulse that climbs,
   // the fourth bar running up in sixteenths
@@ -2699,6 +2703,13 @@ const SND = (() => {
     lf.connect(leadG); leadG.connect(musG);
     const lr = ac.createGain(); lr.gain.value = 0.45; leadG.connect(lr); lr.connect(revIn);
     const ld = ac.createGain(); ld.gain.value = 0.3; leadG.connect(ld); ld.connect(delIn);
+    // the techno rumble: the kick through a short dark room, cut to the lows, pumped by the side-chain
+    rumIn = ac.createGain();
+    const rc = ac.createConvolver(); rc.buffer = makeIR(1.6, 1.8);
+    const rl = ac.createBiquadFilter(); rl.type = 'lowpass'; rl.frequency.value = 150; rl.Q.value = 0.9;
+    const rh = ac.createBiquadFilter(); rh.type = 'highpass'; rh.frequency.value = 32;
+    rumG = ac.createGain(); rumG.gain.value = 0;
+    rumIn.connect(rc); rc.connect(rl); rl.connect(rh); rh.connect(rumG); rumG.connect(duck);
     mus = { next: ac.currentTime + 0.1, step: 0, level: 0, low: 0, build: false, drop: false, climax: 0, cbar: 0, sweepUntil: 0 };
   }
   function dOut(pan = 0, rev = 0) {
@@ -2716,13 +2727,15 @@ const SND = (() => {
     g.gain.setValueAtTime(peak, t); g.gain.exponentialRampToValueAtTime(1e-4, t + dur);
     s.connect(f); f.connect(g); s.start(t, rnd() * 0.7); s.stop(t + dur + 0.02);
   }
-  function kick(t, v = 1) {
+  function kick(t, v = 1, deep = false) {             // deep: the longer, lower techno kick, fed to the rumble
     const o = ac.createOscillator(), g = dOut();
-    o.frequency.setValueAtTime(170, t); o.frequency.exponentialRampToValueAtTime(46, t + 0.09);
-    g.gain.setValueAtTime(0.95 * v, t); g.gain.exponentialRampToValueAtTime(1e-4, t + 0.32);
-    o.connect(g); o.start(t); o.stop(t + 0.35);
-    nz(t, 'highpass', 2500, 2500, 0.7, 0.012, 0.25 * v);
-    duck.gain.setValueAtTime(0.3, t); duck.gain.setTargetAtTime(1, t + 0.03, 0.08);
+    o.frequency.setValueAtTime(deep ? 150 : 170, t); o.frequency.exponentialRampToValueAtTime(deep ? 41 : 46, t + (deep ? 0.12 : 0.09));
+    g.gain.setValueAtTime(0.95 * v, t); g.gain.exponentialRampToValueAtTime(1e-4, t + (deep ? 0.48 : 0.32));
+    o.connect(g); o.start(t); o.stop(t + 0.5);
+    if (deep) { const r = ac.createGain(); r.gain.value = v; g.connect(r); r.connect(rumIn); }
+    nz(t, 'highpass', 2500, 2500, 0.7, 0.012, (deep ? 0.15 : 0.25) * v);
+    duck.gain.setValueAtTime(0.3, t); duck.gain.setTargetAtTime(1, t + 0.03, deep ? 0.12 : 0.08);
+    sfxD.gain.setValueAtTime(0.5, t); sfxD.gain.setTargetAtTime(1, t + 0.02, 0.09);
     kicks.push(t);
   }
   function snare(t, v = 1) {
@@ -2734,6 +2747,29 @@ const SND = (() => {
   }
   const hat = (t, v, open = false) => nz(t, 'highpass', 8000, 8000, 0.8, open ? 0.15 : 0.03, 0.14 * v, 0.25, 0.04);
   const crash = (t) => nz(t, 'highpass', 4500, 3000, 0.5, 1.8, 0.16, 0, 0.5);
+  const ride = (t, v = 1) => nz(t, 'highpass', 6500, 5200, 1.4, 0.32, 0.06 * v, -0.35, 0.08);
+  const rim = (t) => nz(t, 'bandpass', 1700, 1500, 9, 0.05, 0.3, 0.3, 0.3);
+  function stab(t, root) {                           // a dark minor stab on the bar's root, ringing out in the delay
+    const f = ac.createBiquadFilter(), g = ac.createGain();
+    f.type = 'bandpass'; f.Q.value = 2.5; f.frequency.setValueAtTime(1500, t); f.frequency.exponentialRampToValueAtTime(420, t + 0.22);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.06, t + 0.004); g.gain.exponentialRampToValueAtTime(1e-4, t + 0.26);
+    for (const r of [1, 1.1892, 1.4983]) for (const det of [-9, 8]) {
+      const o = ac.createOscillator(); o.type = 'sawtooth'; o.frequency.value = root * 8 * r; o.detune.value = det;
+      o.connect(f); o.start(t); o.stop(t + 0.3);
+    }
+    f.connect(g); g.connect(duck);
+    const d = ac.createGain(); d.gain.value = 0.55; g.connect(d); d.connect(delIn);
+    const r = ac.createGain(); r.gain.value = 0.35; g.connect(r); r.connect(revIn);
+  }
+  // no chain yet: half-time dark techno, a rumbling kick on the one and the three,
+  // the open hat between, quiet sixteenth ticks, a rim, and a stab echoing in the delay
+  function techno(s, bar, root, t) {
+    if (s === 0 || s === 8) kick(t, 0.9, true);
+    if (s === 4 || s === 12) hat(t, 0.75, true);
+    else if (s % 2 === 1) hat(t, s % 4 === 3 ? 0.32 : 0.16);
+    if (s === 14 && bar % 2 === 1) rim(t);
+    if ((bar % 2 === 0 && s === 3) || (bar % 4 === 1 && s === 10)) stab(t, root);
+  }
   function riser(t, dur) {
     const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = dOut(0, 0.4);
     s.buffer = noise; s.loop = true; f.type = 'bandpass'; f.Q.value = 3;
@@ -2783,9 +2819,11 @@ const SND = (() => {
     if (s === 0) barStart();
     const L = mus.level, root = L >= 5 ? CROOTS[mus.cbar % 4] : ROOTS[ph];
     if (s === 0 && mus.drop) { mus.drop = false; crash(t); }
+    if (L === 1 && !mus.build) { techno(s, bar, root, t); return; }
     if (L >= 1) {
       if (s % 2 === 0) hat(t, s % 4 === 2 ? 0.9 : 0.4, L >= 3 && s === 14);
-      else if (L >= 4) hat(t, s % 4 === 3 ? 0.35 : 0.22);
+      else if (L >= 4) hat(t, s % 4 === 3 ? (L >= 5 ? 0.5 : 0.35) : (L >= 5 ? 0.3 : 0.22));
+      if (L >= 5 && s % 4 === 2) ride(t, s === 2 || s === 10 ? 1 : 0.7);
     }
     if (mus.build) {                                 // the bar before the drop: a snare roll under a riser
       if (s === 0) { riser(t, STEP * 16); kick(t); bassNote(t, root, 8, L); }
@@ -2795,13 +2833,14 @@ const SND = (() => {
     }
     if (L === 1 && s === 0) kick(t, 0.8);
     if (L >= 2) {
-      if (s === 0 || s === 10 || (L >= 4 && ph % 2 === 1 && s === 2)) kick(t);
+      if (s === 0 || s === 10 || (L >= 4 && ph % 2 === 1 && s === 2) || (L >= 5 && ph % 2 === 0 && s === 7)) kick(t);
       if (s === 4 || s === 12) snare(t);
       if (GHOST[s]) snare(t, GHOST[s]);
+      if (L >= 5 && (s === 2 || s === 14)) snare(t, 0.12);           // the excursion's break runs on more ghost notes
       if (L >= 3 && ph === 3 && s >= 13) snare(t, 0.3 + 0.15 * (s - 13));
     }
     if (L >= 3) {
-      if (L >= 5) { if (s === 0 || s === 6 || s === 10) bassNote(t, root, s === 6 ? 3 : 5, L); }
+      if (L >= 5) { if (s % 2 === 0) bassNote(t, s % 4 === 2 ? root * 2 : root, 1.7, L); }   // rolling eighths, the octave on the off-beat
       else {
         if (s === 0) bassNote(t, root, 9, L);
         if (s === 10) bassNote(t, ph === 3 ? root * 1.5 : root, 6, L);
@@ -2831,6 +2870,8 @@ const SND = (() => {
     return g - t;
   }
   const panX = (x) => (x || 0) / FX;
+  // the effects take the colour of the music: 0 dark (no chain), 1 drum'n'bass, 2 the excursion
+  const mode = () => { const L = mus ? mus.level : 0; return L >= 5 ? 2 : L >= 2 ? 1 : 0; };
   return {
     init, played,
     get on() { return on; },
@@ -2843,33 +2884,49 @@ const SND = (() => {
     },
     fire(observe) {                                  // a soft air "thwip"; the observe beam a rising glint
       if (!ok('fire', 0.05)) return;
-      hiss(5000, 700, 0.8, 0.07, 0.05, panX(ship.x), 0.05, 'lowpass');
+      const m = mode();
+      if (m === 0) hiss(1600, 260, 1.4, 0.1, 0.05, panX(ship.x), 0.18, 'lowpass');
+      else if (m === 2) hiss(9000, 2400, 1.6, 0.045, 0.045, panX(ship.x), 0.04, 'bandpass');
+      else hiss(5000, 700, 0.8, 0.07, 0.05, panX(ship.x), 0.05, 'lowpass');
       if (observe) fm(1174.7, 2, 1.5, 0.5, 0.03, panX(ship.x), 0.4, 0.35);
     },
     hit(gen, x) {                                    // a neutron taken in: glassy FM pluck; the chain climbs the scale
       if (!ok('hit', 0.06)) return;
-      fm(note(146.83, Math.min(gen, 14) + 2), 2, 2.2, 1.1, 0.07, panX(x), 0.4, 0.22, grid());
+      const m = mode(), n = Math.min(gen, 14) + 2;
+      if (m === 0) fm(note(73.42, n), 1.5, 1.4, 1.5, 0.075, panX(x), 0.6, 0.3, grid());          // low and far away
+      else if (m === 2) fm(note(293.66, n), 3, 1.8, 0.45, 0.055, panX(x), 0.2, 0.18, grid());   // short, bright, up an octave
+      else fm(note(146.83, n), 2, 2.2, 1.1, 0.07, panX(x), 0.4, 0.22, grid());
     },
     split(x) {                                       // scission: a sub-bass drop and a falling air sweep
       if (!ok('split', 0.09)) return;
-      sweep('sine', 95, 31, 0.55, 0.38 * (mus && mus.level >= 3 ? 0.45 : 1), panX(x) * 0.4, 0.1);
-      hiss(3500, 260, 1.2, 0.32, 0.05, panX(x), 0.35);
+      const m = mode(), at = grid();
+      if (m === 0) { sweep('sine', 80, 26, 0.8, 0.4, panX(x) * 0.4, 0.2, at); hiss(1400, 140, 1.4, 0.5, 0.05, panX(x), 0.5, 'bandpass', at); }
+      else if (m === 2) { sweep('sine', 120, 45, 0.25, 0.16, panX(x) * 0.4, 0.05, at); hiss(8000, 1500, 1.2, 0.16, 0.04, panX(x), 0.15, 'bandpass', at); }
+      else { sweep('sine', 95, 31, 0.55, 0.38 * (mus && mus.level >= 3 ? 0.45 : 1), panX(x) * 0.4, 0.1, at); hiss(3500, 260, 1.2, 0.32, 0.05, panX(x), 0.35, 'bandpass', at); }
     },
     click(x, k = 1) {                                // Geiger counter
-      if (!ok('click', 0.022)) return;
-      hiss(3400, 3000, 3, 0.005, 0.22 * k, panX(x) + (rnd() - 0.5) * 0.5, 0.08);
+      if (!ok('click', STEP * 0.9)) return;            // at most one a sixteenth, on the grid: ticks, not a rattle
+      const m = mode(), p = panX(x) + (rnd() - 0.5) * 0.5, at = grid();
+      if (m === 0) hiss(2400, 2000, 4, 0.006, 0.12 * k, p, 0.35, 'bandpass', at);
+      else if (m === 2) hiss(6500, 6000, 3, 0.004, 0.09 * k, p, 0.05, 'bandpass', at);
+      else hiss(3400, 3000, 3, 0.005, 0.12 * k, p, 0.08, 'bandpass', at);
     },
     capture(x) {                                     // 238U swallows a neutron: a dull FM thud
       if (!ok('cap', 0.08)) return;
-      fm(73.42, 1, 3, 0.45, 0.12, panX(x), 0.25, 0.2);
+      const m = mode();
+      fm(m === 0 ? 55 : 73.42, 1, m === 2 ? 2 : 3, m === 0 ? 0.6 : m === 2 ? 0.25 : 0.45, 0.12, panX(x), m === 0 ? 0.4 : 0.25, 0.2, grid());
     },
     reflect(x) {                                     // the ship turns a neutron back: a short metallic tick
       if (!ok('refl', 0.05)) return;
-      fm(1760, 3.01, 1.2, 0.22, 0.035, panX(x), 0.3, 0.15);
+      const m = mode();
+      fm(m === 0 ? 880 : 1760, 3.01, 1.2, m === 2 ? 0.12 : 0.22, 0.035, panX(x), m === 0 ? 0.45 : 0.3, 0.15, grid());
     },
     chime(Z) {                                       // a new nuclide lands in its square: an FM bell, higher Z higher
-      if (!ok('chime', 0.07)) return;
-      fm(note(587.33, Math.round((clamp(Z, 20, 95) - 20) / 75 * 9)), 3.5, 2.5, 2.2, 0.035, -0.85, 0.5, 0.35);
+      if (!ok('chime', STEP * 2)) return;               // at most one an eighth, on the grid, and shorter: a line, not a wash
+      const m = mode(), n = Math.round((clamp(Z, 20, 95) - 20) / 75 * 9);
+      if (m === 0) fm(note(293.66, n), 3.5, 1.8, 1.4, 0.03, -0.7, 0.6, 0.3, grid());
+      else if (m === 2) fm(note(587.33, n + 5), 3.5, 2.2, 0.5, 0.024, -0.7, 0.25, 0.15, grid());
+      else fm(note(587.33, n), 3.5, 2.5, 0.9, 0.028, -0.7, 0.4, 0.25, grid());
     },
     end() {                                          // the run ends: the pad sinks with a low bell
       if (mus) { const t = ac.currentTime; mus.level = 0; mus.build = false; mus.climax = 0; leadG.gain.cancelScheduledValues(t); leadG.gain.setTargetAtTime(0, t, 0.2); bassG.gain.cancelScheduledValues(t); bassG.gain.setTargetAtTime(0, t, 0.15); }
@@ -2895,6 +2952,11 @@ const SND = (() => {
       if (mus && ac.state === 'running') musicTick(rdt);
       const t = ac.currentTime, g = state === ST_PLAY ? glow : 0;
       pad.gain.setTargetAtTime(on ? 0.05 + 0.22 * g : 0, t, 0.6);
+      if (mus) {
+        const m = state === ST_PLAY ? mode() : -1;
+        sfxF.frequency.setTargetAtTime(m === 0 ? 2400 : m === 2 ? 16000 : m === 1 ? 4500 + 6000 * g : 9000, t, 0.5);
+        rumG.gain.setTargetAtTime(mus.level === 1 && !mus.build ? 1.1 : 0, t, 0.3);
+      }
       padF.frequency.setTargetAtTime(150 + 1300 * g * g, t, 0.6);
       if (!mus || t > mus.sweepUntil) lp.frequency.setTargetAtTime(slowT > 0 ? 800 : 18000, t, slowT > 0 ? 0.08 : 0.4);
     },
