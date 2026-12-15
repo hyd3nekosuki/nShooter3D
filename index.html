@@ -972,8 +972,18 @@ for (const z in NUCLIDE_DECAY_DB) {
 // more, β⁺ pays for the positron and the electron left over (2 mₑc² = 1022 keV).
 // data/masses.js: float32 (little-endian, base64) excesses in keV, rows "Z:A0:n"; decoded once into a
 // Float32Array and read by direct index (row offset + A − A0), NaN = no mass.
+// Light nuclides of the absorber zones, beyond the packed tables (which start at Z = 19 for shapes and
+// hold only fission-side masses). Mass excesses: AME2020 (keV).
+const LIGHT_DM = new Map([[3007, 14907.105], [5010, 12050.611]]);
+// Ground-state deformation of the light ones, from their measured spectroscopic quadrupole moments Q_s
+// (Stone 2016) and charge radii (Angeli & Marinova 2013): intrinsic Q0 from Q_s through the rotor factor
+// (3K² − I(I+1)) / ((I+1)(2I+3)), then β2 = √(5π)/3 · Q0 / (Z R²), R = √(5/3)·r_ch the equivalent sharp radius.
+//   10B  (3+, K = 3):          Q_s = +84.6 mb, r_ch = 2.428 fm  ->  Q0 = +203 mb, β2 ≈ +0.55 (prolate)
+//   7Li  (3/2−, K = 1/2, α+t): Q_s = −40.0 mb, r_ch = 2.444 fm  ->  Q0 = +200 mb, β2 ≈ +0.88 (a cigar: α and triton)
+//   4He  doubly magic: spherical
+const LIGHT_DEF = new Map([[5010, [0.55, 0, 0, 0]], [3007, [0.88, 0, 0, 0]], [2004, [0, 0, 0, 0]]]);
 const MASS_F32 = b64typed(window.MASS_EXCESS?.f32 || '', Float32Array), MASS_ROW = rowIndex(window.MASS_EXCESS?.rows || '');
-const dM = (z, a) => { const i = rowAt(MASS_ROW, z, a); if (i < 0) return undefined; const d = MASS_F32[i]; return d === d ? d : undefined; };   // NaN -> no mass
+const dM = (z, a) => { const i = rowAt(MASS_ROW, z, a); if (i < 0) return LIGHT_DM.get(z * 1000 + a); const d = MASS_F32[i]; return d === d ? d : undefined; };   // NaN -> no mass
 const DN = dM(0, 1) ?? 8071.32, DH = dM(1, 1) ?? 7288.97, DHE = dM(2, 4) ?? 2424.92, ME2 = 2 * 510.99895069;   // keV
 // Numerics: Q comes from differences of mass EXCESSES (|Δ| < 1e5 keV), never of whole masses (~2e8 keV),
 // so nothing large cancels; the few terms are added with Neumaier's compensated sum in float64, and the
@@ -1092,6 +1102,10 @@ const COL = {
   posi: lin(1.0, 0.42, 0.78),         // beta-plus: the positron
   nu: lin(0.8, 0.82, 0.9),
   alpha: lin(1.0, 0.55, 0.24),
+  B10: { p: lin(0.40, 0.95, 0.45), n: lin(0.78, 1.0, 0.80), halo: lin(0.25, 0.85, 0.35) },     // boron: its green flame
+  Li7: { p: lin(0.95, 0.35, 0.45), n: lin(1.0, 0.80, 0.82), halo: lin(0.95, 0.25, 0.35) },     // lithium: crimson
+  CD: { p: lin(0.62, 0.66, 0.82), n: lin(0.88, 0.90, 0.96), halo: lin(0.55, 0.60, 0.85) },     // cadmium: bluish silver
+  CD114: { p: lin(0.36, 0.38, 0.44), n: lin(0.58, 0.60, 0.64), halo: lin(0.25, 0.27, 0.32) }, // spent: dull
   white: [1, 1, 1],
   black: [0, 0, 0],
   neck: lin(1, 0.85, 0.6),            // the scission neck
@@ -1128,7 +1142,7 @@ function shapeOf(Z, A) {
   const key = Z * 1000 + A;
   let sh = shapeCache.get(key);
   if (sh) return sh;
-  const i = rowAt(DF_ROW, Z, A), b = i >= 0 && DF[i * 4] === DF[i * 4] ? [DF[i * 4], DF[i * 4 + 1], DF[i * 4 + 2], DF[i * 4 + 3]] : [0, 0, 0, 0];
+  const i = rowAt(DF_ROW, Z, A), b = i >= 0 && DF[i * 4] === DF[i * 4] ? [DF[i * 4], DF[i * 4 + 1], DF[i * 4 + 2], DF[i * 4 + 3]] : (LIGHT_DEF.get(key) || [0, 0, 0, 0]);
   const raw = (mu) => 1 + b[0] * _Yk[0] * legendre(2, mu) + b[1] * _Yk[1] * legendre(3, mu) + b[2] * _Yk[2] * legendre(4, mu) + b[3] * _Yk[3] * legendre(6, mu);
   let v = 0; for (let i = 0; i < 64; i++) v += raw(-1 + (i + 0.5) / 32) ** 3;
   const c = 1 / Math.cbrt(v / 64);
@@ -1419,8 +1433,210 @@ function endClimax() {
   banner(`+${bonus.toLocaleString()}`, 'EXCURSION ×2', 'small');
 }
 
+// =====================================================================
+//  absorber zones: regions of the core full of neutron absorbers, drifting in with the fuel.
+//  Every absorber atom is drawn with its real nucleons (A of them, Z protons) in its ground-state shape.
+//  · 10B cloud: 10B(n,α)7Li, σ ∝ 1/v (3840 b thermal): the slower the neutron, the surer it dies;
+//    fast ones mostly get through. Each capture burns one 10B away (a burnable absorber).
+//  · 113Cd plate: σ ≈ 20 600 b below the cadmium cut-off (~0.5 eV) and almost nothing above, so it is
+//    a wall to thermal neutrons and glass to fast ones; 113Cd(n,γ)114Cd, and 114Cd no longer absorbs.
+//  Speeds here map energy as v ∝ √E with V_MIN = thermal (0.0253 eV): the cut-off is V_MIN·√(0.5/0.0253).
+// =====================================================================
+const ABS = { b10: 0.6, cd: 4.3, cdFast: 0.03, cdCut: V_MIN * Math.sqrt(0.5 / 0.0253), first: 9, every: [11, 15] };
+let zones = [], absorbers = [], zoneT = 0, zoneN = 0;
+function makeAtom(type, Z, A, x, y, z, vz) {
+  const u = ballPoints(A), isP = new Uint8Array(A), ph = new Float32Array(A);
+  for (let i = 0; i < A; i++) ph[i] = rand(0, TAU);
+  const idx = shuffle([...Array(A).keys()]);
+  for (let i = 0; i < Z; i++) isP[idx[i]] = 1;
+  const sh = shapeOf(Z, A);
+  return { type, Z, A, x, y, z, vz, R: NUC_R * Math.cbrt(A / 236), us: u, u: deformPts(u, A, sh, new Float32Array(A * 3)), sh, isP, ph,
+           ax: randDir(), ang: rand(0, TAU), w: rand(0.3, 0.8), rot: new Float32Array(9), t: rand(0, 10), id: rnd() };
+}
+function spawnZone() {
+  const kind = zoneN < 2 ? (zoneN === 0 ? 'B10' : 'CD') : (rnd() < 0.5 ? 'B10' : 'CD');
+  zoneN++;
+  const vz = rand(2.0, 2.6), z0 = ZFAR + 5;
+  const zn = kind === 'B10'
+    ? { kind, rx: rand(2.2, 3.0), ry: rand(1.8, 2.4), rz: rand(2.4, 3.2), vz }
+    : { kind, rx: rand(3.2, 4.6), ry: rand(2.4, 3.2), rz: 0.4, vz };
+  zn.x = rand(-FX + zn.rx, FX - zn.rx); zn.y = rand(-FY + zn.ry * 0.8, FY - zn.ry * 0.8); zn.z = z0; zn.t = 0;
+  zn.atoms = [];
+  if (kind === 'B10') {
+    for (let i = 0; i < 22; i++) {
+      const p = randBall();
+      zn.atoms.push(makeAtom('B10', 5, 10, zn.x + p[0] * zn.rx * 0.9, zn.y + p[1] * zn.ry * 0.9, zn.z + p[2] * zn.rz * 0.9, vz));
+    }
+  } else {                                         // a plate: a loose square lattice of 113Cd
+    const nx = 6, ny = 5;
+    for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) {
+      const ax = -1 + 2 * (i + 0.5) / nx, ay = -1 + 2 * (j + 0.5) / ny;
+      zn.atoms.push(makeAtom('CD', 48, 113, zn.x + ax * zn.rx * 0.9 + rand(-0.15, 0.15), zn.y + ay * zn.ry * 0.9 + rand(-0.15, 0.15), zn.z + rand(-0.12, 0.12), vz));
+    }
+  }
+  zn.n0 = zn.live = zn.atoms.length;
+  for (const a of zn.atoms) absorbers.push(a);
+  zones.push(zn);
+  const c = zn.atoms[0];
+  if (kind === 'B10') {
+    floatTag(`<i>ABSORBER</i>${isoHTML(10, 5)}`, 'src', zn.x, zn.y, zn.z);
+    log(`${isoHTML(10, 5)} absorber cloud: σ ∝ 1/v, slow neutrons are swallowed, fast ones get through`, true, 3.5);
+  } else {
+    floatTag(`<i>ABSORBER</i>${isoHTML(113, 48)}`, 'src', zn.x, zn.y, zn.z);
+    log(`${isoHTML(113, 48)} plate: a wall below 0.5 eV (cadmium cut-off), glass to fast neutrons`, true, 3.5);
+  }
+  void c;
+}
+// which atom of the zone takes the neutron: the nearest one still able to absorb
+function absorbIn(zn, b) {
+  let best = null, bd = 1e9;
+  for (const a of zn.atoms) {
+    if (a.dead || a.type === 'CD114') continue;
+    const d = (a.x - b.x) ** 2 + (a.y - b.y) ** 2 + (a.z - b.z) ** 2;
+    if (d < bd) { bd = d; best = a; }
+  }
+  if (!best) return false;
+  b.dead = true; zn.live--;
+  if (zn.kind === 'B10') b10Capture(best, b); else cdCapture(best, b);
+  if (zn.live <= 0 && state === ST_PLAY) {
+    score += 300;
+    floatTag(`<i>BURNED OUT</i>+300`, 'bred', zn.x, zn.y, zn.z);
+  }
+  return true;
+}
+// 10B + n -> 11B* -> 7Li + α. 94 %: to 7Li* (478 keV), which drops with a gamma; 6 %: to the ground state.
+// The two fly apart back to back with momenta equal (v_Li = 4/7 v_α), and stop within microns in water.
+const Q_B10 = qOf([[5, 10, 1], [0, 1, 1], [2, 4, -1], [3, 7, -1]]) ?? 2.790;
+function b10Capture(a, b) {
+  a.dead = true;
+  const ex = rnd() < 0.94 ? 0.4776 : 0, Q = Q_B10 - ex;
+  const d = randDir(), Ea = Q * 7 / 11, va = 4.5 * Math.sqrt(Ea / 5), vl = va * 4 / 7;
+  const s0 = TET.map((t) => [t[0] * 1.6, t[1] * 1.6, t[2] * 1.6]);
+  addPart({ k: 'alpha', x: a.x, y: a.y, z: a.z, vx: 0, vy: 0, vz: 0, d, v: va, s0, ax: randDir(), age: 0, life: 0.8 });
+  addPart({ k: 'ion', Z: 3, A: 7, x: a.x, y: a.y, z: a.z, vx: -d[0] * vl, vy: -d[1] * vl, vz: -d[2] * vl, ax: randDir(), age: 0, life: 0.9 });
+  if (ex) emitGamma(a.x, a.y, a.z, 0.9, ex * 1000);
+  eAdd(Q_B10);
+  flash(a.x, a.y, a.z, 0.3, COL.B10.halo, 2.2, 0.25);
+  SND.absorb(a.x, 0);
+  if (state === ST_PLAY) {
+    score += 15;
+    log(`${isoHTML(10, 5)}(n,α)${isoHTML(7, 3)}${ex ? '*' : ''}${fmtMeV(Q)}${ex ? ' γ 478 keV' : ''}`);
+  }
+}
+// 113Cd + n -> 114Cd + a gamma cascade carrying S_n (9.04 MeV); 114Cd barely absorbs, so the atom goes dull
+function cdCapture(a, b) {
+  axisAngle(a.ax, a.ang, a.rot);
+  const m = a.rot, dx = (b.x - a.x) / a.R, dy = (b.y - a.y) / a.R, dz = (b.z - a.z) / a.R;
+  const bx = m[0] * dx + m[3] * dy + m[6] * dz, by = m[1] * dx + m[4] * dy + m[7] * dz, bz = m[2] * dx + m[5] * dy + m[8] * dz;
+  const bl = Math.hypot(bx, by, bz) || 1;
+  const j = addNucleon(a, bx / bl * 0.86, by / bl * 0.86, bz / bl * 0.86);
+  a.fl[j] = 1;
+  a.type = 'CD114'; a.A = 114; a.R = NUC_R * Math.cbrt(114 / 236); a.sh = shapeOf(48, 114); deformPts(a.us, a.isP.length, a.sh, a.u);
+  const sn = (sepN(48, 114) ?? 9.043) * 1000, k = 3 + (rnd() < 0.5 ? 1 : 0);
+  a.capG = Array.from({ length: k }, (_, i) => 0.03 + i * 0.06 + rand(0, 0.03));
+  const w = a.capG.map(() => rand(0.3, 1)), ws = w.reduce((s, c) => s + c, 0);
+  a.capE = w.map((v) => sn * v / ws); a.exc = 1;
+  eAdd(sn / 1000);
+  discover(48, 114, a.x, a.y, a.z);
+  flash(a.x, a.y, a.z, 0.35, COL.CD.halo, 2.2, 0.2);
+  SND.absorb(a.x, 1);
+  if (state === ST_PLAY) {
+    score += 10;
+    log(`${isoHTML(113, 48)}(n,γ)${isoHTML(114, 48)}${fmtMeV(sn / 1000)}`);
+  }
+}
+function updateZones(dt) {
+  if (state === ST_PLAY) { zoneT -= dt; if (zoneT <= 0) { spawnZone(); zoneT = rand(ABS.every[0], ABS.every[1]); } }
+  for (const zn of zones) { zn.z += zn.vz * dt; zn.t += dt; }
+  for (const a of absorbers) {
+    a.z += a.vz * dt; a.t += dt; a.ang += a.w * dt;
+    if (a.fl) for (let i = 0; i < a.fl.length; i++) if (a.fl[i] > 0) a.fl[i] = Math.max(0, a.fl[i] - dt * 1.6);
+    if (a.capG) {
+      a.capT = (a.capT || 0) + dt;
+      while (a.capG.length && a.capT >= a.capG[0]) { a.capG.shift(); emitGamma(a.x, a.y, a.z, 1.0, a.capE.shift()); a.exc *= a.capG.length ? 0.55 : 0; }
+      if (!a.capG.length) { a.capG = null; a.capT = 0; }
+    }
+  }
+  compact(absorbers, keepNucleus);
+  compact(zones, (zn) => zn.z - zn.rz < ZNEAR + 2);
+}
+// a neutron inside a zone: absorbed with probability 1 − exp(−μ·path), μ scaled by the atoms left
+function zoneHit(b, step) {
+  for (const zn of zones) {
+    if (zn.live <= 0) continue;
+    const dx = (b.x - zn.x) / zn.rx, dy = (b.y - zn.y) / zn.ry, dz = (b.z - zn.z) / zn.rz;
+    if (zn.kind === 'CD' ? Math.abs(dx) > 1 || Math.abs(dy) > 1 || Math.abs(dz) > 1 : dx * dx + dy * dy + dz * dz > 1) continue;
+    const mu = zn.kind === 'B10' ? ABS.b10 * V_MIN / b.speed : b.speed < ABS.cdCut ? ABS.cd : ABS.cdFast;
+    if (rnd() < 1 - Math.exp(-mu * (zn.live / zn.n0) * step)) return absorbIn(zn, b);
+  }
+  return false;
+}
+const _zp = new Float32Array(3);
+function drawZones(now) {
+  const cr = cam.right, cu = cam.up;
+  for (const zn of zones) {
+    const fade = smooth(ZFAR + 4, ZFAR + 12, zn.z) * smooth(ZNEAR + 1.5, ZNEAR - 2.5, zn.z - zn.rz), live = zn.live / zn.n0;
+    if (fade <= 0) continue;
+    const col = zn.kind === 'B10' ? COL.B10.halo : COL.CD.halo;
+    if (zn.kind === 'B10') {
+      // the cloud: a faint green haze and a ring of specks marking where it absorbs
+      ball(zn.x, zn.y, zn.z, Math.min(zn.rx, zn.ry) * 0.75, col, 0.06 * fade * (0.3 + 0.7 * live), 1, 0.5);
+      for (let i = 0; i < 40; i++) {
+        const t = i / 40 * TAU + zn.t * 0.15, cx = Math.cos(t) * zn.rx, cy = Math.sin(t) * zn.ry;
+        ball(zn.x + cr[0] * cx + cu[0] * cy, zn.y + cr[1] * cx + cu[1] * cy, zn.z + cr[2] * cx + cu[2] * cy, 0.02, col, 0.4 * fade * (0.25 + 0.75 * live), 1, 0.8);
+      }
+    } else {
+      // the plate: its outline as a dotted frame, a faint sheet behind the atoms
+      const n = 18;
+      for (let e = 0; e < 4; e++) for (let i = 0; i <= n; i++) {
+        const u = -1 + 2 * i / n, px = e < 2 ? u : (e === 2 ? -1 : 1), py = e < 2 ? (e === 0 ? -1 : 1) : u;
+        ball(zn.x + px * zn.rx, zn.y + py * zn.ry, zn.z, 0.025, col, 0.5 * fade * (0.25 + 0.75 * live), 1, 0.9);
+      }
+      splat(zn.x, zn.y, zn.z, zn.rx * 0.8, zn.ry * 0.8, 0.05, 1, 0, 0, 0, col[0] * 0.4, col[1] * 0.4, col[2] * 0.4, 0.05 * fade * (0.3 + 0.7 * live), 1);
+    }
+  }
+  for (const a of absorbers) {
+    axisAngle(a.ax, a.ang, a.rot);
+    const m = a.rot, R = a.R;
+    for (let i = 0, nv = a.isP.length; i < nv; i++) {
+      const ux = a.u[i * 3], uy = a.u[i * 3 + 1], uz = a.u[i * 3 + 2];
+      _pts[i * 3] = R * (m[0] * ux + m[1] * uy + m[2] * uz);
+      _pts[i * 3 + 1] = R * (m[3] * ux + m[4] * uy + m[5] * uz);
+      _pts[i * 3 + 2] = R * (m[6] * ux + m[7] * uy + m[8] * uz);
+    }
+    const col = COL[a.type];
+    const fade = smooth(ZFAR + 4, ZFAR + 12, a.z) * smooth(1.2, 3.5, Math.hypot(a.x - cam.eye[0], a.y - cam.eye[1], a.z - cam.eye[2]));
+    const exc = a.exc || 0;
+    drawCluster(a.x, a.y, a.z, _pts, a.isP, a.isP.length, NUCLEON_S, col, fade, null, a.fl, 0.01 + 0.007 * exc, a.t, a.ph, COL.gamma, 1.1, 1.4);
+    quatX(m[2], m[5], m[8], _q);
+    const hk = (a.type === 'CD114' ? 0.12 : 0.3) * (0.7 + 0.3 * Math.sin(a.t * 1.7)) + 0.4 * exc;
+    splat(a.x, a.y, a.z, R * 0.75 * a.sh.pole, R * 0.75 * a.sh.eq, R * 0.75 * a.sh.eq, _q[0], _q[1], _q[2], _q[3],
+          col.halo[0] * hk, col.halo[1] * hk, col.halo[2] * hk, 0.3 * fade, 1);
+  }
+  void now; void _zp;
+}
+// a light recoil ion (7Li from 10B(n,α)): its own nucleons in its own shape, slowing to a stop
+const ionShape = new Map();
+function drawIon(p, u) {
+  let c = ionShape.get(p.Z * 1000 + p.A);
+  if (!c) {
+    const A = p.A, us = ballPack(A), isP = new Uint8Array(A), sh = shapeOf(p.Z, A);
+    for (let i = 0; i < p.Z; i++) isP[i] = 1;
+    c = { u: deformPts(us, A, sh, new Float32Array(A * 3)), isP, R: NUC_R * Math.cbrt(A / 236), ph: new Float32Array(A) };
+    ionShape.set(p.Z * 1000 + p.A, c);
+  }
+  const a = 1 - smooth(0.6, 1, u), m = axisAngle(p.ax, p.age * 6, _rot), R = c.R;
+  for (let i = 0; i < p.A; i++) {
+    const ux = c.u[i * 3], uy = c.u[i * 3 + 1], uz = c.u[i * 3 + 2];
+    _pts[i * 3] = R * (m[0] * ux + m[1] * uy + m[2] * uz); _pts[i * 3 + 1] = R * (m[3] * ux + m[4] * uy + m[5] * uz); _pts[i * 3 + 2] = R * (m[6] * ux + m[7] * uy + m[8] * uz);
+  }
+  drawCluster(p.x, p.y, p.z, _pts, c.isP, p.A, NUCLEON_S * 0.95, COL.Li7, a, null, null, 0, p.age, c.ph);
+  const sp = Math.hypot(p.vx, p.vy, p.vz);
+  if (sp > 0.2) streak(p.x - p.vx / sp * 0.4, p.y - p.vy / sp * 0.4, p.z - p.vz / sp * 0.4, p.x, p.y, p.z, 0.05, COL.Li7.halo, a * 0.35, 1.2);
+}
+
 function resetWorld(fill) {
-  nuclei = []; neutrons = []; fissions = []; frags = []; parts = [];
+  nuclei = []; neutrons = []; fissions = []; frags = []; parts = []; zones = []; absorbers = [];
   if (fill) for (let i = 0; i < TUNE.nInit; i++) nuclei.push(makeNucleus(spawnType(), rand(-FX + 1, FX - 1), rand(-FY + 0.8, FY - 0.8), rand(-46, -6), rand(2.0, 3.2)));
 }
 
@@ -1861,6 +2077,7 @@ function update(rdt) {
     }
   }
   compact(nuclei, keepNucleus);
+  updateZones(dt);
 
   // --- neutrons ---
   for (const b of neutrons) {
@@ -1905,6 +2122,7 @@ function update(rdt) {
       break;
     }
     if (b.dead) continue;
+    if (!b.source && zones.length && zoneHit(b, step)) continue;
     for (const f of frags) {
       if (!f.poison) continue;
       const dx = b.x - f.x, dy = b.y - f.y, dz = b.z - f.zz, rr = f.R + 0.3;
@@ -1958,6 +2176,7 @@ function update(rdt) {
         const g = 1 - Math.exp(-p.age / 0.07);
         p.vx = p.d[0] * p.v * g; p.vy = p.d[1] * p.v * g; p.vz = p.d[2] * p.v * g;
       }
+      if (p.k === 'ion') { const k = Math.exp(-dt * 3); p.vx *= k; p.vy *= k; p.vz *= k; }   // a heavy ion stops fast
       if (p.k === 'beta' || p.k === 'posi') {           // electrons and positrons wander (multiple scattering)
         const m = axisAngle(p.ax, 4 * dt, _rot);
         const vx = p.vx, vy = p.vy, vz = p.vz;
@@ -2045,6 +2264,8 @@ function buildScene() {
     splat(n.x, n.y, n.z, R * 0.7 * n.sh.pole, R * 0.7 * n.sh.eq, R * 0.7 * n.sh.eq, _q[0], _q[1], _q[2], _q[3],
           col.halo[0] * hk, col.halo[1] * hk, col.halo[2] * hk, 0.3 * fade, 1);
   }
+
+  drawZones(now);
 
   for (const ev of fissions) {
     fissionShape(ev, _pts);
@@ -2138,6 +2359,8 @@ function buildScene() {
       streak(p.x - p.vx / sp * L, p.y - p.vy / sp * L, p.z - p.vz / sp * L, p.x, p.y, p.z, 0.012, COL.engine, fade, 2.4);
     } else if (p.k === 'alpha') {
       drawAlpha(p, u);
+    } else if (p.k === 'ion') {
+      drawIon(p, u);
     } else {
       const sp = Math.hypot(p.vx, p.vy, p.vz), L = 0.55 * sp / 12;
       const c = p.k === 'beta' ? COL.beta : COL.posi;
@@ -2945,6 +3168,12 @@ const SND = (() => {
       const m = mode();
       fm(m === 0 ? 880 : 1760, 3.01, 1.2, m === 2 ? 0.12 : 0.22, 0.035, panX(x), m === 0 ? 0.45 : 0.3, 0.15, grid());
     },
+    absorb(x, kind) {                                // a neutron lost to an absorber: a muffled, falling thud
+      if (!ok('abs', STEP)) return;
+      const m = mode(), at = grid();
+      if (kind === 0) fm(m === 0 ? 110 : 220, 1.41, 2.5, 0.3, 0.06, panX(x), 0.3, 0.1, at);       // 10B(n,α): a short metallic knock
+      else fm(m === 0 ? 65.4 : 130.8, 2.76, 1.8, 0.5, 0.07, panX(x), 0.35, 0.12, at);            // Cd: a duller, ringing clank
+    },
     chime(Z) {                                       // a new nuclide lands in its square: an FM bell, higher Z higher
       if (!ok('chime', STEP * 2)) return;               // at most one an eighth, on the grid, and shorter: a line, not a wash
       const m = mode(), n = Math.round((clamp(Z, 20, 95) - 20) / 75 * 9);
@@ -3043,6 +3272,7 @@ function startGame() {
   ship.x = ship.tx = 0; ship.y = ship.ty = -1.2; ship.power = 1; ship.charge = -1;
   slowT = 0; focus = null;
   Object.assign(kStat, { F: 0, S: 0, shown: '', t: 0 }); eRun = 0; eRunC = 0; sourceT = 0.9;
+  zoneT = ABS.first; zoneN = 0;
   fisTimes = []; playClock = 0; climaxT = 0; climaxCool = 0; hitStop = 0; document.body.classList.remove('climax');
   for (const k in hud) hud[k] = -1;
   $('title').classList.add('off');
