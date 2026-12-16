@@ -202,8 +202,6 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
            margin-top: 1px; transition: transform .4s, color .4s; }
   #vUnit.up { transform: scale(1.5); color: #ffd56b; transition: none; }
   #vUnit.dn { transform: scale(.7); color: #6f86ad; transition: none; }
-  .pfx { position: fixed; left: 0; top: 0; pointer-events: none; font-size: 44px; font-weight: 500; line-height: 1;
-         color: #d8ecff; text-shadow: 0 0 14px rgba(110,180,255,.85); opacity: 0; will-change: transform, opacity; }
   #mini { position: fixed; left: 22px; bottom: 18px; pointer-events: none; transition: opacity .6s; }
   #mini.off { opacity: 0; }
   #mini canvas { position: static; display: block; width: 189px; height: 111px; inset: auto; }
@@ -1210,6 +1208,7 @@ const COL = {
   poison: lin(0.83, 0.62, 0.92),
   dn: lin(1, 0.6, 0.2),                 // delayed neutrons and their precursors: amber
   neutron: lin(0.80, 0.94, 1.0),
+  tok: { p: lin(0.80, 0.94, 1.0).map((v) => v * 1.7), n: lin(0.50, 0.76, 1.0).map((v) => v * 1.7) },     // a prefix token: beads of the beam's own colour
   slow: lin(0.45, 0.78, 1.0),
   beta: lin(0.30, 0.76, 1.0),
   gamma: lin(1.0, 0.86, 0.35),
@@ -1560,22 +1559,21 @@ function unitPop(up) {
   requestAnimationFrame(() => requestAnimationFrame(() => u.classList.remove('up', 'dn')));
 }
 // ---- prefix tokens: fly into one to step the source ---------------------------------------
-// how far a token may step: the chain (a chain of g generations needs k near 1: it shows what the core
-// can carry); which way: how close k is to 1, read as the multiplication M = 1/(1−k)
+// Each range asks more of the core: the multiplication M = 1/(1−k) it needs doubles per step up
+// (pW k 0.5, nW 0.75, µW 0.875, mW 0.94, W 0.97, kW 0.984, MW 0.992). How far M is past that need sets
+// the odds of an upward token and how far up it may reach; the chain (a long one needs k near 1)
+// sets how far a token may step at all, downward included.
 let tokens = [], tokenT = 0, chainHold = 0, chainHoldT = 0;
 function spawnToken() {
   const s = climaxT > 0 ? 4 : chainHold < 3 ? 1 : chainHold < 6 ? 2 : chainHold < 10 ? 3 : 4;
-  const M = 1 / (1 - Math.min(kRun(), 0.999));
-  const pUp = clamp(0.25 + 0.5 * Math.log10(M) / Math.log10(20), 0.25, 0.85);
-  let wsum = 0; for (let d = 1; d <= s; d++) wsum += 1 / d;      // the nearer step the likelier
-  let u = rnd() * wsum, d = 1; while (d < s && (u -= 1 / d) > 0) d++;
-  let up = rnd() < pUp;
+  const x = Math.log2(1 / (1 - Math.min(kRun(), 0.999)) / 2 ** (rangeI - R0 + 1));   // M over what this range needs
+  let up = rnd() < clamp(0.5 + 0.2 * x, 0.1, 0.85);
+  const sm = up ? clamp(1 + Math.floor(x), 1, s) : s;
+  let wsum = 0; for (let d = 1; d <= sm; d++) wsum += 1 / d;     // the nearer step the likelier
+  let u = rnd() * wsum, d = 1; while (d < sm && (u -= 1 / d) > 0) d++;
   if (rangeI + (up ? 1 : -1) < 0 || rangeI + (up ? 1 : -1) >= PFX.length) up = !up;
   const r = clamp(rangeI + (up ? d : -d), 0, PFX.length - 1);
-  const el = document.createElement('div');
-  el.className = 'pfx'; el.textContent = PFX[r] || 'W';
-  document.body.appendChild(el);
-  tokens.push({ r, el, x: rand(-FX + 2, FX - 2), y: rand(-FY + 1.2, FY - 1.2), z: ZFAR, vz: 7, dead: false });
+  tokens.push({ r, ch: PFX[r] || 'W', x: rand(-FX + 2, FX - 2), y: rand(-FY + 1.2, FY - 1.2), z: ZFAR, vz: 7, t: 0, ph: rand(0, TAU), dead: false });
 }
 function takeToken(t) {
   t.dead = true;
@@ -1590,22 +1588,44 @@ function tokensStep(dt, rdt) {
   if (chainNow >= chainHold) { chainHold = chainNow; chainHoldT = 4; } else if ((chainHoldT -= rdt) <= 0) chainHold = chainNow;
   if ((tokenT -= dt) <= 0) { tokenT = rand(5, 8); if (tokens.length < 2) spawnToken(); }
   for (const t of tokens) {
-    const z0 = t.z; t.z += t.vz * dt;
+    const z0 = t.z; t.z += t.vz * dt; t.t += dt;
     if (z0 < 0 && t.z >= 0 && hyp2(t.x - ship.x, t.y - ship.y) < 1.1) takeToken(t);
     else if (t.z > ZNEAR) t.dead = true;
   }
-  if (tokens.some((t) => t.dead)) tokens = tokens.filter((t) => { if (t.dead) t.el.remove(); return !t.dead; });
+  if (tokens.some((t) => t.dead)) tokens = tokens.filter((t) => !t.dead);
 }
-function placeTokens() {
+function clearTokens() { tokens = []; }
+// a token is drawn as the nuclei are: nucleon-sized beads, packed in the shape of its letter
+const glyphCache = new Map();
+function glyphPts(ch) {
+  const hit = glyphCache.get(ch);
+  if (hit) return hit;
+  const S = 96, cv = document.createElement('canvas'); cv.width = cv.height = S;
+  const g = cv.getContext('2d', { willReadFrequently: true }), font = '500 80px "Exo 2", sans-serif';
+  g.font = font; g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText(ch, S / 2, S / 2 + 4);
+  const d = g.getImageData(0, 0, S, S).data, st = 4.8, k = 1.9 / 58, p = [];
+  for (let row = 0, y = st / 2; y < S; y += st * 0.866, row++)        // hexagonal packing, like nucleons
+    for (let x = (row & 1 ? st / 2 : 0) + st / 2; x < S; x += st)
+      if (d[((y | 0) * S + (x | 0)) * 4 + 3] > 110 && p.length < NMAX * 3) p.push((x - S / 2) * k, -(y - S / 2 - 4) * k, 0);
+  const n = p.length / 3, isP = new Uint8Array(n), ph = new Float32Array(n);
+  for (let i = 0; i < n; i++) { const h = ((i + 1) * 2654435761) >>> 0; isP[i] = h >>> 31; ph[i] = (h % 6283) / 1000; p[i * 3 + 2] = ((h >>> 8) % 100 - 50) / 900; }
+  const out = { p: Float32Array.from(p), n, isP, ph };
+  if (document.fonts.check(font)) glyphCache.set(ch, out);
+  return out;
+}
+function drawTokens() {
   for (const t of tokens) {
-    const a = project(t.x, t.y, t.z), b = a && project(t.x, t.y + 1, t.z);
-    if (!b) { t.el.style.opacity = 0; continue; }
-    const sc = Math.abs(b[1] - a[1]) * 1.3 / 44;                  // about 1.3 world units tall
-    t.el.style.opacity = (smooth(ZFAR, ZFAR + 12, t.z) * (1 - smooth(0.3, ZNEAR, t.z))).toFixed(3);
-    t.el.style.transform = `translate(${a[0].toFixed(1)}px, ${a[1].toFixed(1)}px) translate(-50%, -50%) scale(${sc.toFixed(3)})`;
+    const g = glyphPts(t.ch), yaw = 0.3 * Math.sin(t.t * 0.8 + t.ph), cy = Math.cos(yaw), sy = Math.sin(yaw);
+    for (let i = 0; i < g.n; i++) {
+      const x = g.p[i * 3], y = g.p[i * 3 + 1], z = g.p[i * 3 + 2];
+      _pts[i * 3] = cy * x + sy * z; _pts[i * 3 + 1] = y; _pts[i * 3 + 2] = -sy * x + cy * z;
+    }
+    const fade = smooth(ZFAR + 3, ZFAR + 12, t.z) * smooth(1.2, 3.5, hyp3(t.x - cam.eye[0], t.y - cam.eye[1], t.z - cam.eye[2]));
+    drawCluster(t.x, t.y, t.z, _pts, g.isP, g.n, NUCLEON_S, COL.tok, fade, null, null, 0.01, t.t, g.ph);
+    ball(t.x, t.y, t.z, 1.1, COL.slow, 0.14 * fade, 1, 0.45);           // a faint halo, as a nucleus has
   }
 }
-function clearTokens() { for (const t of tokens) t.el.remove(); tokens = []; }
 // the run opens with one source neutron (as from a startup source: spontaneous fission, (α,n)) flying out
 // of the core straight at the ship, from just deep enough that it reaches the ship through a clear lane;
 // the ship's field turns it back into the core: the first lesson, given before the first shot.
@@ -2488,6 +2508,7 @@ function buildScene() {
           col.halo[0] * hk, col.halo[1] * hk, col.halo[2] * hk, 0.3 * fade, 1);
   }
 
+  drawTokens();
   drawZones(now);
 
   for (const ev of fissions) {
@@ -3968,7 +3989,7 @@ function syncHUD(rdt) {
   if (chartOn) placeLabels();
   if (state !== ST_PLAY) return;
   newFx(rdt);
-  placeTokens(); syncMeter(rdt);
+  syncMeter(rdt);
   if (hud.score !== score) { hud.score = score; $('vScore').textContent = score.toLocaleString(); }
   const t = Math.max(0, Math.ceil(timeLeft));
   if (hud.time !== t) { hud.time = t; $('vTime').textContent = t; }
