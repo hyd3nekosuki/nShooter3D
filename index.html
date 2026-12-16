@@ -1533,6 +1533,8 @@ function reflectFx(b) {
 // fission rate -> Cherenkov glow (heat ≈ fissions/s ÷ 0.8)
 let heat = 0, glow = 0;
 let timeLeft = 60, chainNow = 0, chainMax = 0, fissionCount = 0, chainTimer = 0;
+const BEAM_FILL = 1 / 20;   // the beam gauge: each fission on screen adds this; only a full gauge fires, and firing empties it
+let beamG = 0, beamFullT = 0;
 let timeScale = 1, slowT = 0, focus = null, shake = 0, demoT = 0, spawnT = 0, firstFission = true;
 // the climax. The core is kept just below critical, so it is not criticality: it is a burst of fissions,
 // `need` of them inside `win` seconds of play. Then for six bars (174 bpm) the core is in a power EXCURSION
@@ -1994,7 +1996,10 @@ function startFission(nu, n) {
   { const pn = n.par >= 0 ? LIN[n.par] : null;
     ev.fid = linNode({ k: 'fis', p: pn ? n.par : -1, g: pn ? pn.g + 1 : 1, t: playClock, fu: nu.type === 'PU' ? 'P' : 'U',
                        h: h.Z * 1000 + h.A, l: l.Z * 1000 + l.A, tp: lcp ? lcp.Z * 1000 + lcp.A : 0, nu: nTot, d: !!n.delayed, ex: climaxT > 0, o: !!n.observe }); }
-  if (state === ST_PLAY) fisTimes.push(playClock);
+  if (state === ST_PLAY) {
+    fisTimes.push(playClock);
+    if (beamG < 1 && (beamG = beamG + BEAM_FILL > 0.999 ? 1 : beamG + BEAM_FILL) === 1) { beamFullT = performance.now(); SND.chime(60); }
+  }
   kAdd(false, nTot);
   fissionCount++; heat += 1; SND.hit(n.gen, nu.x);
   // chain bookkeeping: generation of the neutron that caused it
@@ -2347,6 +2352,7 @@ function update(rdt) {
     pwrRate *= Math.exp(-dt / PWR_TAU);
     { const d = Math.exp(-dt / 3); kWin.F *= d; kWin.S *= d; }
     tokensStep(dt, rdt);
+    if (beams.length) beamsStep(performance.now() / 1000);
     while (fisTimes.length && fisTimes[0] < playClock - CLIMAX.win) fisTimes.shift();
     if (sourceT > 0 && (sourceT -= rdt) <= 0) sourceNeutron();
     if (climaxT > 0) { climaxT -= rdt; heat = Math.max(heat, 10); ship.power = 1; if (climaxT <= 0) endClimax(); }
@@ -2722,6 +2728,7 @@ function buildScene() {
   }
 
   if (state === ST_PLAY) { drawShip(now, focus ? 1 - smooth(0, 0.6, slowT) : 1); drawSpin(now); }
+  drawBeams(now);
 }
 // 4He: two protons and two neutrons, packed tight, tumbling; a faint orange wake marks it as alpha
 const _al = [0, 0, 0];
@@ -2777,9 +2784,16 @@ function drawPhoton(p, fade) {
 }
 // the command's trace: beads close a ring round the ship in the drawn sense; when it closes, it breathes
 const SPIN_COL = { 1: lin(1.0, 0.72, 0.42), [-1]: lin(0.62, 0.55, 1.0) };
+const GAUGE_COL = lin(0.78, 0.88, 1.0);
 function drawSpin(now) {
+  const N = 30, R = 0.78, full = beamG >= 1;
+  // the gauge: faint beads, clockwise from the top; full, the ring is whole and breathes (it flares once on filling)
+  { const m = Math.floor(beamG * N + 1e-6), fl = full ? Math.max(0, 1 - (performance.now() - beamFullT) / 600) : 0;
+    const a0 = full ? 0.2 + 0.08 * Math.sin(now * 3) + 0.6 * fl : 0.1;
+    for (let i = 0; i < m; i++) { const a = Math.PI / 2 - TAU * i / N; ball(ship.x + R * Math.cos(a), ship.y + R * Math.sin(a), 0, 0.022, GAUGE_COL, a0, 1, 3); } }
+  if (!full) return;
   const u = spinProgress(); if (u < 0.08) return;
-  const dir = SPIN.done || (SPIN.sum > 0 ? 1 : -1), c = SPIN_COL[dir], N = 30, n = Math.round(u * N), R = 0.78;
+  const dir = SPIN.done || (SPIN.sum > 0 ? 1 : -1), c = SPIN_COL[dir], n = Math.round(u * N);
   const pulse = SPIN.done ? 1 + 0.5 * Math.sin((now - SPIN.doneT / 1000) * 18) : 1;
   for (let i = 0; i < n; i++) {
     const a = Math.PI / 2 - dir * TAU * i / N;                // from the top, clockwise on screen for dir = +1
@@ -2787,11 +2801,84 @@ function drawSpin(now) {
   }
   if (SPIN.done) ball(ship.x, ship.y, 0, 0.5, c, 0.12 * pulse, 1, 2);
 }
-// placeholder until the beams exist: the command is read, and shown
+// the command fires the beam down the ship's line; it spends the whole gauge. Up to BEAM_HITS nuclei in its path
+// react, nearest first, as its head reaches them: each one on screen is drawn as it happens, and stands for
+// w·K reactions counted unseen. The head is slowed to be seen (BEAM_V, field units a second).
+const BEAM_HITS = 6, BEAM_V = 120, BEAM_EV = { gen: 0, fid: -1, vz: 0, observe: false };
+let beams = [];
 function spinFire(dir) {
-  const c = SPIN_COL[dir];
-  ring(ship.x, ship.y, 0, [0, 0, 1], c, 3, 1.6, 0.5); flash(ship.x, ship.y, 0, 0.4, c, 4, 0.2);
-  log(dir > 0 ? '\u21bb CW \u2014 proton beam (spallation)' : '\u21ba CCW \u2014 heavy-ion beam (fragmentation)', true, 2.2);
+  const c = SPIN_COL[dir], x = ship.x, y = ship.y; beamG = 0;
+  const b = { x, y, dir, t: performance.now() / 1000, hits: null, said: false };
+  ring(x, y, 0, [0, 0, 1], c, 3, 1.6, 0.5); flash(x, y, -0.8, 0.5, c, 5, 0.2); SND.fire(true); buzz(40);
+  const hits = [];
+  const near = (n) => !n.dead && n.z < 0 && n.z > ZFAR && (n.x - x) ** 2 + (n.y - y) ** 2 < (n.R + 0.3) ** 2;
+  for (const n of nuclei) if (near(n)) hits.push(n);
+  for (const a of absorbers) if (near(a) && (dir < 0 || a.A >= 40)) hits.push(a);   // GeV protons barely touch 10B
+  hits.sort((a, b) => b.z - a.z); hits.length = Math.min(hits.length, BEAM_HITS);
+  b.hits = hits; beams.push(b);
+  log(dir > 0 ? '\u21bb PROTON BEAM' : '\u21ba \u00b2\u00b3\u2078U BEAM', true, 1.6);
+}
+function beamsStep(now) {                         // the heads move on; what they reach, reacts
+  for (const b of beams) {
+    if (!b.hits.length) continue;
+    const zf = -0.6 - (now - b.t) * BEAM_V;
+    while (b.hits.length && b.hits[0].z >= zf) {
+      const n = b.hits.shift();
+      if (n.dead) continue;
+      const m = beamHit(n, b.dir, SPIN_COL[b.dir]);
+      if (!b.said) { b.said = true; log(m, true, 3); }
+    }
+  }
+}
+// a product shown: radioactive, a small fragment that decays on screen; stable, an ion that stops
+function beamProduct(k, x, y, z, d, v) {
+  const Z = (k / 1000) | 0, A = k % 1000, e = DECAY.get(k);
+  if (e.hl !== 'S' && e.modes.length) lcpFrag(BEAM_EV, Z, A, x, y, z, d, v);
+  else addPart({ k: 'ion', Z, A, x, y, z, vx: d[0] * v, vy: d[1] * v, vz: d[2] * v, ax: randDir(), age: 0, life: 1.2 });
+  discover(Z, A, x, y, z);
+}
+function pickIn(y) {                              // one index drawn by its share of y (which sums to 1)
+  let u = rnd(), g = 0;
+  for (; g < GN - 1; g++) if ((u -= y[g]) <= 0) break;
+  return g;
+}
+function beamHit(n, dir, c) {
+  const tk = dir < 0 ? 0 : n.Z >= 90 ? (n.type === 'U235' ? 92235 : n.type === 'PU' ? 94239 : 92238) : 48113;
+  const t = beamTab(tk), { x, y, z } = n;
+  n.dead = true;
+  if (state === ST_PLAY) tally(t.cum, wNow() * BEAM.K, null);
+  flash(x, y, z, 0.55 * n.R + 0.3, c, 5, 0.22); ring(x, y, z, cam.fwd, c, 2.5, n.R * 2.2, 0.4); SND.split(x);
+  // the cascade's fast neutrons: the core's source, as in an accelerator-driven system (tens a reaction; a few drawn)
+  const nn = n.A > 200 ? 4 : 2;
+  for (let i = 0; i < nn; i++) { const d = randDir(); addNeutron(x, y, z, d[0], d[1], d[2], V_FAST * rand(0.8, 1), 0, {}); }
+  kAdd(true, nn);
+  for (let i = 0; i < 2; i++) { const d = randDir(), v = rand(3, 5); addPart({ k: 'ion', Z: 1, A: 1, x, y, z, vx: d[0] * v, vy: d[1] * v, vz: d[2] * v, ax: randDir(), age: 0, life: 0.6 }); }
+  // what the screen shows: a channel, then its product(s)
+  const ch = rnd() < t.pr[0] ? 0 : 1, k = GK[pickIn(t.ch[ch])], Z = (k / 1000) | 0, A = k % 1000;
+  const fwd = dir < 0;                             // inverse kinematics: the 238U beam's products fly on with it
+  const dv = () => { const d = randDir(); return fwd ? norm3([d[0] * 0.35, d[1] * 0.35, -1]) : d; };
+  const d = dv();
+  beamProduct(k, x, y, z, d, fwd ? 6 : ch ? 3 : 0.8);
+  if (ch) {                                        // a fission: its partner, by charge and mass left over
+    const Zf = tk ? n.Z - 1.5 : 92, Af = tk ? n.A - 12 : 238, nu = tk ? 6 : 2.5;
+    const k2 = Math.round(Zf - Z) * 1000 + Math.round(Af - nu - A);
+    if (DECAY.has(k2)) { const d2 = fwd ? norm3([-d[0], -d[1], d[2]]) : [-d[0], -d[1], -d[2]]; beamProduct(k2, x, y, z, d2, fwd ? 6 : 3); }
+  }
+  const what = tk ? (ch ? 'FISSION' : 'SPALLATION') : ch ? 'IN-FLIGHT FISSION' : 'FRAGMENTATION';
+  return `${what}\u2003${isoHTML(n.A, n.Z)}(${tk ? 'p' : isoHTML(238, 92)},x)${isoHTML(A, Z)}`;
+}
+// the beam: a bright line whose head runs down the field, then fades
+const BEAM_RUN = (ZNEAR - ZFAR) / BEAM_V;
+function drawBeams(now) {
+  if (!beams.length) return;
+  for (const b of beams) {
+    const el = now - b.t, a = el < BEAM_RUN ? 1 : 1 - (el - BEAM_RUN) / 0.3; if (a <= 0) continue;
+    const c = SPIN_COL[b.dir], zf = Math.max(ZFAR, -0.6 - el * BEAM_V);
+    streak(b.x, b.y, -0.6, b.x, b.y, zf, 0.05 + 0.1 * a, c, 0.55 * a * a, 3);
+    streak(b.x, b.y, -0.6, b.x, b.y, zf, 0.015, COL.white, 0.8 * a, 2);
+    if (zf > ZFAR) ball(b.x, b.y, zf, 0.12, c, 0.9, 1, 4);           // the head
+  }
+  if (now - beams[beams.length - 1].t > BEAM_RUN + 0.3) beams.length = 0;
 }
 function drawShip(now, vis) {
   if (vis < 0.02) return;
@@ -2876,7 +2963,7 @@ function ternChan(zD, aD, aO, z, a, nMax, T, S = NaN, mF = 0) {   // donor (zD, 
   tc.w = 0; tc.m = 0;
   if (S !== S) { ternBind(zD, aD, z, a); S = tb.S; mF = tb.m; if (S !== S) return tc; }
   const zR = zD - z, aR = aD - a, m = Math.min(mF, nMax);
-  if (!REACH.has(zR * 1000 + aR + m)) return tc;           // the chart's reachable set stays closed
+  if (!FREACH.has(zR * 1000 + aR + m)) return tc;          // fission's reachable set stays closed
   const zO = TZC - zD, d = 0.6 * (CBRT[aD] + CBRT[aO] + 2 * CBRT[a]), u = a / aR;
   const dV = 1.44 * (zO * z / d + z * zR / (d * (1 + u)) + zO * zR / (d * (2 + u)) - zO * zD / (2 * d));
   tc.w = Math.exp(-(S + dV) / T); tc.m = m; return tc;
@@ -2971,28 +3058,35 @@ const REACH = (() => {
 // run, E = −ln u: the first event of a Poisson process, exactly as if each of those fissions were drawn.
 // The family tree on the result screen keeps only what happened on screen.
 const RK = [...REACH].filter((k) => DECAY.has(k)), RIX = new Map(RK.map((k, i) => [k, i]));
-let RORD = null, KO = null, KD = null, KW = null;          // decay branching, flat: the daughters of j are KD/KW[KO[j]..KO[j+1])
+// the decay graph over a set of nuclides, as the game's own decays draw it (pickMode): the daughters of j are
+// D/W[O[j]..O[j+1]), and ORD lists every j after all that feed it
+function decayGraph(keys, ix) {
+  const d = [], w = [], O = new Int32Array(keys.length + 1);
+  keys.forEach((k, j) => {
+    O[j] = d.length;
+    const e = DECAY.get(k);
+    if (e.hl === 'S' || k === 94239 || !e.modes) return;      // 239Pu is fuel here: the game never lets it decay
+    const ms = e.modes.filter((m) => { const f = MODE[m.mode]; return f && (f[0] || f[1]); });
+    const ws = ms.map((m) => { const r = Number(m.ratio); return Number.isFinite(r) && r > 0 ? r : 1; }), sw = ws.reduce((a, b) => a + b, 0);
+    ms.forEach((m, i) => { const f = MODE[m.mode], q = ix.get(k + f[0] * 1000 + f[1]); if (q !== undefined) { d.push(q); w.push(ws[i] / sw); } });
+  });
+  O[keys.length] = d.length;
+  const D = Int32Array.from(d), deg = new Int32Array(keys.length), q = [], ORD = new Int32Array(keys.length);
+  for (const x of D) deg[x]++;
+  deg.forEach((v, i) => { if (!v) q.push(i); });
+  let n = 0;
+  while (q.length) { const j = q.pop(); ORD[n++] = j; for (let i = O[j]; i < O[j + 1]; i++) if (--deg[D[i]] === 0) q.push(D[i]); }
+  return { O, D, W: Float32Array.from(w), ORD: ORD.subarray(0, n) };
+}
+function feed(c, g) {                                          // independent yields → cumulative, in place
+  const { O, D, W } = g;
+  for (const j of g.ORD) if (c[j] > 0) for (let i = O[j]; i < O[j + 1]; i++) c[D[i]] += c[j] * W[i];
+  return c;
+}
+let RG = null;
 function cumYield(t) {
   if (t.cy) return t.cy;
-  if (!RORD) {
-    const d = [], w = [];
-    KO = new Int32Array(RK.length + 1);
-    RK.forEach((k, j) => {                        // the branching as the game's own decays draw it (pickMode)
-      KO[j] = d.length;
-      const e = DECAY.get(k);
-      if (e.hl === 'S' || k === 94239 || !e.modes) return;
-      const ms = e.modes.filter((m) => { const f = MODE[m.mode]; return f && (f[0] || f[1]); });
-      const ws = ms.map((m) => { const r = Number(m.ratio); return Number.isFinite(r) && r > 0 ? r : 1; }), sw = ws.reduce((a, b) => a + b, 0);
-      ms.forEach((m, i) => { const f = MODE[m.mode], q = RIX.get(k + f[0] * 1000 + f[1]); if (q !== undefined) { d.push(q); w.push(ws[i] / sw); } });
-    });
-    KO[RK.length] = d.length; KD = Int32Array.from(d); KW = Float32Array.from(w);
-    const deg = new Int32Array(RK.length), q = [];
-    for (const x of KD) deg[x]++;
-    deg.forEach((v, i) => { if (!v) q.push(i); });
-    RORD = new Int32Array(RK.length); let n = 0;
-    while (q.length) { const j = q.pop(); RORD[n++] = j; for (let i = KO[j]; i < KO[j + 1]; i++) if (--deg[KD[i]] === 0) q.push(KD[i]); }
-    RORD = RORD.subarray(0, n);
-  }
+  RG ??= decayGraph(RK, RIX);
   const c = new Float32Array(RK.length), f = 2 / t.tot;          // two fragments per fission
   for (let i = 0; i < YN; i++) { const j = RIX.get(YZ[i] * 1000 + YA[i]); if (j !== undefined && t.y[i] > 0) c[j] += t.y[i] * f; }
   const tt = ternTab(t), mv = tt.acc, tn = tt.tn;            // ternary: the particle in, its donor swapped for the remnant
@@ -3003,39 +3097,114 @@ function cumYield(t) {
   }
   for (let j = 0; j < c.length; j++) if (c[j] < 0) c[j] = 0;
   tt.acc = null;                                               // folded in; the screen needs only W
-  for (const j of RORD) if (c[j] > 0) for (let i = KO[j]; i < KO[j + 1]; i++) c[KD[i]] += c[j] * KW[i];
-  return (t.cy = c);
+  return (t.cy = feed(c, RG));
 }
-const LAM = new Float64Array(RK.length), LAM0 = new Float64Array(RK.length), THR = new Float64Array(RK.length).fill(-1);
+// one count per nuclide of the whole chart, whatever made it: fission and the beams add to the same Poisson sum
+const GK = [...DECAY.keys()], GIX = new Map(GK.map((k, i) => [k, i])), GN = GK.length, R2G = Int32Array.from(RK, (k) => GIX.get(k));
+const LAM = new Float64Array(GN), LAM0 = new Float64Array(GN), THR = new Float64Array(GN).fill(-1);
+function tally(c, dw, map) {                                    // c: expected per event (over RK with map, else the chart)
+  for (let j = 0; j < c.length; j++) {
+    if (!(c[j] > 0)) continue;
+    const g = map ? map[j] : j, L = (LAM[g] += dw * c[j]);
+    if (THR[g] === -2) continue;                                  // already found
+    if (THR[g] < 0) THR[g] = -Math.log(1 - rnd());
+    if (L < THR[g]) continue;
+    const k = GK[g]; THR[g] = -2;
+    if (discovered.has(k)) continue;
+    discovered.set(k, Math.max(1, L)); LAM0[g] = L;
+    runNuclides.add(k); runNew.add(k); announceNew(k);
+  }
+}
 function unseenFissions(t) {
   const dw = wNow() - 1;
   if (state !== ST_PLAY || !(dw > 0)) return;
-  const c = cumYield(t);
-  for (let j = 0; j < c.length; j++) {
-    if (!(c[j] > 0)) continue;
-    const L = (LAM[j] += dw * c[j]);
-    if (THR[j] === -2) continue;                                  // already found
-    if (THR[j] < 0) THR[j] = -Math.log(1 - rnd());
-    if (L < THR[j]) continue;
-    const k = RK[j]; THR[j] = -2;
-    if (discovered.has(k)) continue;
-    discovered.set(k, Math.max(1, L)); LAM0[j] = L;
-    runNuclides.add(k); runNew.add(k); announceNew(k);
-  }
+  tally(cumYield(t), dw, R2G);
 }
 // the six tables' ternary channels and expected yields, worked out in idle slices before anyone plays
 { const q = [...TABLES.U235, ...TABLES.PU], idle = window.requestIdleCallback ? (f) => requestIdleCallback(f, { timeout: 120 }) : (f) => setTimeout(f, 30);
   const step = () => { const t = q[0]; if (!t) return; if (ternStep(t)) { cumYield(t); q.shift(); } idle(step); };
   setTimeout(step, 1200); }
 function settleUnseen() {                         // the run's expected counts join the record
-  for (let j = 0; j < RK.length; j++) {
+  for (let j = 0; j < GN; j++) {
     const d = LAM[j] - LAM0[j];
-    if (d > 0 && discovered.has(RK[j])) discovered.set(RK[j], discovered.get(RK[j]) + d);
+    if (d > 0 && discovered.has(GK[j])) discovered.set(GK[j], discovered.get(GK[j]) + d);
   }
   LAM.fill(0); LAM0.fill(0); THR.fill(-1);
 }
 // and what the game meets besides fission: the fuel and its compound nuclei, the absorbers and what they make
 for (const k of [92235, 92236, 92238, 94240, 48113, 48114, 5010, 3007, 2004]) if (DECAY.has(k)) REACH.add(k);
+const FREACH = new Set(REACH);                     // fission's own reach: the ternary remnants keep to it
+// ---- the beams: what a circle drawn round the ship fires ------------------------------------
+// ↻ 1.4 GeV protons (as at ISOLDE). A struck nucleus either boils off nucleons, leaving a spallation-evaporation
+//   residue a little lighter than the target and on its proton-rich side (Rudstam's CDMD formula), or, if it is
+//   an actinide, fissions hot: one broad hump of masses near stability (GSI, p + 238U at 1 A GeV).
+// ↺ 238U at 345 MeV/u (as at RIBF). The beam's own nuclei break up on whatever they hit, whatever it is.
+//   Peripheral collisions leave residues near the projectile (EPAX 3); the rest fission in flight, cold enough
+//   that the fragments keep uranium's neutron excess, over a wide spread of masses: the way to the neutron-rich side.
+// Per reaction, each table holds the independent yields of its channels (to draw what the screen shows) and
+// their sum fed through the decays (the cumulative yields: what the unseen reactions are counted by).
+const BEAM = { E: 1400, pFis: 0.76, uFis: 0.5, K: 1e-5, CUT: 1e-24 };   // K: reactions per hit, × w   // σ_f/σ_R ≈ 1.5 b / 2.0 b for p + 238U
+function rudstam(c, Zt, At) {                     // σ ∝ e^{P(A−At)} e^{−R|Z − SA + TA²|^{3/2}}  (Rudstam 1966)
+  const P = 20 * BEAM.E ** -0.77, a0 = Math.max(20, At * 0.45);
+  for (let g = 0; g < GN; g++) {
+    const k = GK[g], Z = (k / 1000) | 0, A = k % 1000;
+    if (A > At || A < a0 || Z > Zt + 1 || k === Zt * 1000 + At) continue;
+    c[g] = Math.exp(P * (A - At) - 11.8 * A ** -0.45 * Math.abs(Z - 0.486 * A + 3.8e-4 * A * A) ** 1.5);
+  }
+}
+// a fissioning (Zf, Af) that sheds nu neutrons: masses from Gaussian humps [weight, centre, σ_A]; at each mass a
+// charge spread round the unchanged charge density (the heavy side polarised by −pol), sN wide toward the
+// neutron-rich side and sP toward the proton-rich: hot fragments boil off neutrons, which skews them proton-ward.
+// The neutron-rich tail falls as e^{−|ΔZ/sN|^q / 2}: q = 2 a Gaussian; cold in-flight fission, q = 1.65 (EPAX's tail)
+function fisYield(c, Zf, Af, nu, hump, sN, sP, pol, q = 2) {
+  const mid = (Af - nu) / 2;
+  for (let g = 0; g < GN; g++) {
+    const k = GK[g], Z = (k / 1000) | 0, A = k % 1000;
+    if (A < 20 || A > Af - nu) continue;
+    let pA = 0; for (const [w, m, sA] of hump) pA += w / sA * Math.exp(-0.5 * ((A - m) / sA) ** 2);
+    const zp = (A + nu / 2) * Zf / Af - (A > mid ? pol : -pol);
+    c[g] = pA * Math.exp(-0.5 * (Z < zp ? ((zp - Z) / sN) ** q : ((Z - zp) / sP) ** 2));
+  }
+}
+// EPAX 3 (Sümmerer, PRC 86, 014601, 2012), heavy residues only: below 3/4 of the projectile a fissile one fissions
+function epax(c, Zp, Ap) {
+  const zb = (A) => A / (1.98 + 0.0155 * A ** (2 / 3)), dz = Zp - zb(Ap), P = Math.exp(-1.731 - 0.01399 * Ap);
+  const R0 = 2.78 * Math.exp((dz < 0 ? 0.0412 : 0.124) * dz), Bf = -2.3e-3 * Math.abs(dz);
+  for (let g = 0; g < GN; g++) {
+    const k = GK[g], Z = (k / 1000) | 0, A = k % 1000, x = A / Ap;
+    if (A >= Ap || x < 0.75 || Z > Zp) continue;
+    const Y = P * Math.exp(-P * (Ap - A)) * (1 + 0.1 * Ap * (x - 0.75) ** 2);
+    let D = A >= 71.35 ? -1.087 + 3.047e-2 * A : 2.135e-4 * A * A; if (x > 0.8) D *= 1 - 25 * (x - 0.8) ** 2;
+    const Dm = dz < 0 ? (0.4 * x * x + 0.6 * x ** 4) * dz : Math.exp(-10.25 + 10.25 * x) * dz;
+    let R = R0 * Math.exp(-0.015 * A + 3.2e-5 * A * A); if (x > 0.85) R *= Math.exp(30 * Math.sqrt(Ap) * (x - 0.85) ** 3);
+    const d = zb(A) + D + Dm - Z, bz = zb(A) - Z;                // d > 0: the neutron-rich side
+    c[g] = Y * Math.sqrt(R / Math.PI) * Math.exp(-R * Math.abs(d) ** (d > 0 ? 1.65 : 2.1)) * (bz > dz + 2.4 ? 10 ** (Bf * (bz + 2.4) ** 3) : 1);
+  }
+}
+let GG = null;
+const beamTabs = new Map();
+function beamTab(key) {                            // key: the target's Z·1000 + A under protons, 0 for the 238U beam
+  let t = beamTabs.get(key); if (t) return t;
+  const Zt = (key / 1000) | 0, At = key % 1000, act = Zt >= 90;
+  const chan = key ? [[1 - (act ? BEAM.pFis : 0), 1, (c) => rudstam(c, Zt, At)]] : [[1 - BEAM.uFis, 1, (c) => epax(c, 92, 238)]];
+  if (!key) chan.push([BEAM.uFis, 2, (c) => fisYield(c, 92, 238, 2.5, [[0.3, 138, 5], [0.3, 97.5, 5], [0.4, 117.8, 15]], 0.7, 0.7, 0.5, 1.65)]);
+  else if (act) chan.push([BEAM.pFis, 2, (c) => fisYield(c, Zt - 1.5, At - 12, 6, [[1, (At - 18) / 2, 14]], 0.7, 1.15, 0)]);
+  const cum = new Float32Array(GN), ch = [], pr = [];
+  for (const [f, m, fn] of chan) {                // f: the channel's share of reactions; m: products per reaction
+    const c = new Float64Array(GN); fn(c);
+    let s = 0; for (let g = 0; g < GN; g++) s += c[g];
+    const y = new Float32Array(GN); for (let g = 0; g < GN; g++) { y[g] = c[g] / s; cum[g] += f * m * y[g]; }
+    ch.push(y); pr.push(f);
+  }
+  t = { ch, pr, cum: feed(cum, GG ??= decayGraph(GK, GIX)) };
+  beamTabs.set(key, t); return t;
+}
+const BEAM_KEYS = [92235, 92238, 94239, 48113, 0];
+for (const key of BEAM_KEYS) {                     // the chart's reach grows by whatever a beam can make
+  const c = beamTab(key).cum;
+  for (let g = 0; g < GN; g++) if (c[g] >= BEAM.CUT) REACH.add(GK[g]);
+}
+beamTabs.clear();                                  // rebuilt on the first shot: until then, nothing held
 const CHART = [], CHART_BY_KEY = new Map(), rowSpan = new Map(), colSpan = new Map();
 for (const [key, e] of DECAY) {
   const Z = Math.floor(key / 1000), A = key % 1000, N = A - Z;
@@ -3275,7 +3444,7 @@ function setInfo(html) { const el = $('info'); el.innerHTML = html; el.classList
 function infoHTML(c) {
   const e = DECAY.get(c.key), cnt = discovered.get(c.key) || 0;
   const head = `${isoHTML(c.A, c.Z)}<span class="dim"> Z ${c.Z} · N ${c.N}</span>`;
-  if (!cnt) return `${head} <span class="dim">${c.reach ? 'not found yet' : 'out of reach of fission'}</span>`;
+  if (!cnt) return `${head} <span class="dim">${c.reach ? 'not found yet' : 'out of reach'}</span>`;
   const hl = c.stable ? 'stable' : fmtHL(e.hl) ? 'T½ ' + fmtHL(e.hl) : 'T½ unknown';
   const modes = c.stable ? '' : e.modes.slice(0, 3).map((m) => modeLabel(m.mode) + (fmtPct(m.ratio) ? ' ' + fmtPct(m.ratio) : '')).join(' / ');
   const g = gammaTop(c.Z, c.A, 0);
@@ -4277,7 +4446,7 @@ function startGame() {
   if (chartOn) closeChart();
   state = ST_PLAY;
   resetWorld(true);
-  timeLeft = settings.time; chainNow = 0; chainMax = 0; fissionCount = 0;
+  timeLeft = settings.time; chainNow = 0; chainMax = 0; fissionCount = 0; beamG = 0; beams = [];
   runNuclides = new Set(); runNew = new Set(); clearNewFx();
   ship.x = ship.tx = 0; ship.y = ship.ty = -1.2; ship.power = 1; ship.charge = -1;
   slowT = 0; focus = null;
@@ -4648,7 +4817,7 @@ const SPIN_N = 96, SPIN = { t: new Float64Array(SPIN_N), x: new Float32Array(SPI
 function spinReset(x, y) { SPIN.n = 0; SPIN.h = NaN; SPIN.lx = x; SPIN.ly = y; SPIN.sum = 0; SPIN.ok = false; }
 function spinStart(x, y) { spinReset(x, y); SPIN.on = true; SPIN.done = 0; }
 function spinFeed(x, y, t) {
-  const S = SPIN; if (!S.on || S.done) return;
+  const S = SPIN; if (!S.on || S.done || beamG < 1) return;   // an empty gauge reads no command
   const dx = x - S.lx, dy = y - S.ly;
   if (dx * dx + dy * dy < 16) return;                       // under 4 px: jitter, not stroke
   const last = S.n ? S.t[(S.i + SPIN_N - 1) % SPIN_N] : t;
