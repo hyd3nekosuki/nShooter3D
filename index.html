@@ -1571,6 +1571,7 @@ const M_A0 = -130, M_A1 = -50, M_CX = 52, M_CY = 66, M_R = 50;   // the dial: a 
   h += `<line id="meterN" x1="${M_CX}" y1="${M_CY - M_R + 20}" x2="${M_CX}" y2="${M_CY - M_R - 3}" stroke="#9fe3ff" stroke-width="1.2" style="filter:drop-shadow(0 0 3px #5fb8ff)"/>`;
   document.getElementById('meterSvg').innerHTML = h;
 })();
+let meterRot = '', meterHot = false;
 const noise = (i, t) => { const x = Math.sin(i * 12.9898 + t * 78.233) * 43758.5453; return x - Math.floor(x); };   // looks only: not the game's dice
 function syncMeter(rdt) {
   const P = pwrRate * MEV_J * wNow();                               // the real power, W
@@ -1585,9 +1586,11 @@ function syncMeter(rdt) {
   }
   const t = performance.now() / 1000, hot = climaxT > 0;
   const shown = needle + (hot ? (noise(1, t) - 0.5) * 0.025 : 0);  // the excursion: the needle chatters
-  $('meterN').setAttribute('transform', `rotate(${(M_A0 + (M_A1 - M_A0) * clamp(shown, -0.02, 1.04) + 90).toFixed(2)} ${M_CX} ${M_CY})`);
+  const rot = `rotate(${(M_A0 + (M_A1 - M_A0) * clamp(shown, -0.02, 1.04) + 90).toFixed(1)} ${M_CX} ${M_CY})`;
+  if (rot !== meterRot) { meterRot = rot; $('meterN').setAttribute('transform', rot); }   // the DOM only when it moved
   const z = $('meterZap');
-  if (!hot) { if (z.getAttribute('opacity') !== '0') z.setAttribute('opacity', '0'); return; }
+  if (!hot) { if (meterHot) { meterHot = false; z.setAttribute('opacity', '0'); } return; }
+  meterHot = true;
   // and current crackles along the scale: a jagged arc that runs and flickers
   const s0 = (t * 1.3) % 1, pts = [];
   for (let i = 0; i <= 14; i++) {
@@ -1655,9 +1658,10 @@ function glyphPts(ch) {
   const n = p.length / 3, isP = new Uint8Array(n), ph = new Float32Array(n);
   for (let i = 0; i < n; i++) { const h = ((i + 1) * 2654435761) >>> 0; isP[i] = h >>> 31; ph[i] = (h % 6283) / 1000; p[i * 3 + 2] = ((h >>> 8) % 100 - 50) / 900; }
   const out = { p: Float32Array.from(p), n, isP, ph };
-  if (document.fonts.check(font)) glyphCache.set(ch, out);
+  glyphCache.set(ch, out);
   return out;
 }
+document.fonts?.ready.then(() => glyphCache.clear());           // a glyph drawn before Exo 2 arrived is drawn again
 function drawTokens() {
   for (const t of tokens) {
     const g = glyphPts(t.ch), yaw = 0.3 * Math.sin(t.t * 0.8 + t.ph), cy = Math.cos(yaw), sy = Math.sin(yaw);
@@ -2811,30 +2815,33 @@ const REACH = (() => {
 // run, E = −ln u: the first event of a Poisson process, exactly as if each of those fissions were drawn.
 // The family tree on the result screen keeps only what happened on screen.
 const RK = [...REACH].filter((k) => DECAY.has(k)), RIX = new Map(RK.map((k, i) => [k, i]));
-let RORD = null, RKIDS = null;
+let RORD = null, KO = null, KD = null, KW = null;          // decay branching, flat: the daughters of j are KD/KW[KO[j]..KO[j+1])
 function cumYield(t) {
   if (t.cy) return t.cy;
   if (!RORD) {
-    RKIDS = RK.map((k) => {                       // the branching as the game's own decays draw it (pickMode)
+    const d = [], w = [];
+    KO = new Int32Array(RK.length + 1);
+    RK.forEach((k, j) => {                        // the branching as the game's own decays draw it (pickMode)
+      KO[j] = d.length;
       const e = DECAY.get(k);
-      if (e.hl === 'S' || k === 94239 || !e.modes) return [];
+      if (e.hl === 'S' || k === 94239 || !e.modes) return;
       const ms = e.modes.filter((m) => { const f = MODE[m.mode]; return f && (f[0] || f[1]); });
-      const w = ms.map((m) => { const r = Number(m.ratio); return Number.isFinite(r) && r > 0 ? r : 1; }), sw = w.reduce((a, b) => a + b, 0);
-      const out = [];
-      ms.forEach((m, i) => { const f = MODE[m.mode], d = RIX.get(k + f[0] * 1000 + f[1]); if (d !== undefined) out.push([d, w[i] / sw]); });
-      return out;
+      const ws = ms.map((m) => { const r = Number(m.ratio); return Number.isFinite(r) && r > 0 ? r : 1; }), sw = ws.reduce((a, b) => a + b, 0);
+      ms.forEach((m, i) => { const f = MODE[m.mode], q = RIX.get(k + f[0] * 1000 + f[1]); if (q !== undefined) { d.push(q); w.push(ws[i] / sw); } });
     });
+    KO[RK.length] = d.length; KD = Int32Array.from(d); KW = Float32Array.from(w);
     const deg = new Int32Array(RK.length), q = [];
-    for (const ks of RKIDS) for (const [d] of ks) deg[d]++;
+    for (const x of KD) deg[x]++;
     deg.forEach((v, i) => { if (!v) q.push(i); });
-    RORD = [];
-    while (q.length) { const j = q.pop(); RORD.push(j); for (const [d] of RKIDS[j]) if (--deg[d] === 0) q.push(d); }
+    RORD = new Int32Array(RK.length); let n = 0;
+    while (q.length) { const j = q.pop(); RORD[n++] = j; for (let i = KO[j]; i < KO[j + 1]; i++) if (--deg[KD[i]] === 0) q.push(KD[i]); }
+    RORD = RORD.subarray(0, n);
   }
-  const c = new Float64Array(RK.length), f = 2 / t.tot;          // two fragments per fission
+  const c = new Float32Array(RK.length), f = 2 / t.tot;          // two fragments per fission
   for (let i = 0; i < YN; i++) { const j = RIX.get(YZ[i] * 1000 + YA[i]); if (j !== undefined && t.y[i] > 0) c[j] += t.y[i] * f; }
   const tn = TERN[t.Zc === 94 ? 'PU' : 'U235'];                // and the ternary light nuclei
   tn.y.forEach(([z, a], i) => { const j = RIX.get(z * 1000 + a); if (j !== undefined) c[j] += tn.pf[i]; });
-  for (const j of RORD) if (c[j] > 0) for (const [d, w] of RKIDS[j]) c[d] += c[j] * w;
+  for (const j of RORD) if (c[j] > 0) for (let i = KO[j]; i < KO[j + 1]; i++) c[KD[i]] += c[j] * KW[i];
   return (t.cy = c);
 }
 const LAM = new Float64Array(RK.length), LAM0 = new Float64Array(RK.length), THR = new Float64Array(RK.length).fill(-1);
