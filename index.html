@@ -344,6 +344,9 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   .ar::after { content: '⟶'; font-size: 13px; opacity: .8; }
   .ar small { font-size: 9px; opacity: .75; }
   .dEnd { opacity: .45; font-size: 11px; margin-left: 4px; }
+  #decayBody.tree { flex: 0 0 auto; overflow-x: auto; overflow-y: hidden; padding: 0 0 4px; -webkit-overflow-scrolling: touch; }
+  #decayBody.tree.more { -webkit-mask-image: linear-gradient(90deg, #000 82%, transparent); mask-image: linear-gradient(90deg, #000 82%, transparent); }
+  #decayCv { position: static; inset: auto; display: block; cursor: pointer; }
   #err { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; font-size: 15px; opacity: .8; }
   /* narrow phones: tighter type, nothing runs off the edge */
   @media (max-width: 560px) {
@@ -2882,10 +2885,97 @@ function chartSelect(k) {
     const from = CHART_BY_KEY.get(b.from), joins = M.includes(b.path[b.path.length - 1]);
     h += `<div class="dRow br"><span class="lbl">↳ ${isoHTML(from.A, from.Z)}</span>${modeArrow(b.mode)}${chainHTML(b.path, joins ? 'join' : '')}${joins ? '<span class="dEnd">rejoins</span>' : ''}</div>`;
   }
-  $('decayBody').innerHTML = h;
+  if (DECAY_TREE) decayTreeDraw(); else { $('decayBody').classList.remove('tree'); $('decayBody').innerHTML = h; }
   el.classList.remove('off');
   placeInfo();
 }
+// the chain as a tree, in the look of the family tree: dots in the colour of their decay mode, joined by
+// lines labelled with the mode; branches curve down below and, where they rejoin, curve back up
+let DECAY_TREE = true, decayHit = [];
+function decayTreeDraw() {
+  const body = $('decayBody'), M = selModel.main, side = selModel.side;
+  const narrow = innerWidth < 560, step = narrow ? 68 : 90, padX = narrow ? 30 : 42, yM = 30, rowH = 64, lab = 36;
+  const P = new Map();
+  M.forEach((k, i) => P.set(k, [padX + i * step, yM]));
+  const B = [];
+  let rows = 0, maxX = padX + (M.length - 1) * step;
+  for (const b of side) {
+    const xf = P.get(b.from)[0], last = b.path[b.path.length - 1];
+    const joins = P.has(last) && M.indexOf(last) > M.indexOf(b.from);
+    const own = joins ? b.path.slice(0, -1) : b.path, y = yM + ++rows * rowH;
+    const xj = joins ? P.get(last)[0] : 0;
+    const pts = own.map((k, i) => [joins ? xf + (xj - xf) * (i + 1) / (own.length + 1) : xf + step * (i + 1), y, k]);
+    for (const q of pts) maxX = Math.max(maxX, q[0]);
+    B.push({ b, pts, joins, join: joins ? P.get(last) : null, from: P.get(b.from) });
+  }
+  if (!body.classList.contains('tree')) { body.classList.add('tree'); body.innerHTML = '<canvas id="decayCv"></canvas>'; body.scrollLeft = 0; }
+  const cv = $('decayCv'), dpr = Math.min(2, devicePixelRatio || 1);
+  const W = Math.max(body.clientWidth, maxX + padX + 16), H = yM + rows * rowH + lab + 6;
+  cv.style.width = W + 'px'; cv.style.height = H + 'px'; cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+  const g = cv.getContext('2d');
+  g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+  const FONT = 'system-ui, -apple-system, sans-serif';
+  const pct = (m) => { const r = Number(m.ratio); return Number.isFinite(r) && r < 99.95 ? ' ' + fmtPct(m.ratio) : ''; };
+  const edgeLabel = (x, y, m, alpha = 1) => {
+    g.globalAlpha = alpha; g.fillStyle = modeCss(m.mode); g.font = `11px ${FONT}`; g.textAlign = 'center';
+    g.fillText(modeLabel(m.mode) + pct(m), x, y); g.globalAlpha = 1;
+  };
+  // main line
+  for (let i = 0; i + 1 < M.length; i++) {
+    const [xa, ya] = P.get(M[i]), [xb] = P.get(M[i + 1]), m = primaryMode(DECAY.get(M[i]));
+    g.strokeStyle = modeCss(m.mode); g.globalAlpha = 0.75; g.lineWidth = 1.6;
+    g.beginPath(); g.moveTo(xa + 8, ya); g.lineTo(xb - 8, ya); g.stroke(); g.globalAlpha = 1;
+    g.fillStyle = modeCss(m.mode); g.beginPath(); g.moveTo(xb - 8, ya); g.lineTo(xb - 13, ya - 3); g.lineTo(xb - 13, ya + 3); g.fill();
+    edgeLabel((xa + xb) / 2, ya - 8, m);
+  }
+  // branches
+  for (const { b, pts, joins, join, from } of B) {
+    const col = modeCss(b.mode.mode);
+    g.strokeStyle = col; g.globalAlpha = 0.6; g.lineWidth = 1.2;
+    // elbow: drop from below the parent's label, run along the branch row, rise back into the main line
+    const yTop = from[1] + lab + 4, yRow = pts.length ? pts[0][1] : from[1] + rowH, rad = 8;
+    const xEnd = pts.length ? pts[0][0] - 8 : join[0] - rad;
+    g.beginPath(); g.moveTo(from[0], yTop); g.lineTo(from[0], yRow - rad); g.quadraticCurveTo(from[0], yRow, from[0] + rad, yRow); g.lineTo(xEnd, yRow);
+    if (!pts.length) { g.quadraticCurveTo(join[0], yRow, join[0], yRow - rad); g.lineTo(join[0], join[1] + lab + 4); }
+    g.stroke();
+    for (let i = 0; i + 1 < pts.length; i++) { g.beginPath(); g.moveTo(pts[i][0] + 8, pts[i][1]); g.lineTo(pts[i + 1][0] - 8, pts[i][1]); g.stroke(); }
+    if (joins && pts.length) {
+      const l = pts[pts.length - 1];
+      g.beginPath(); g.moveTo(l[0] + 8, l[1]); g.lineTo(join[0] - rad, l[1]); g.quadraticCurveTo(join[0], l[1], join[0], l[1] - rad); g.lineTo(join[0], join[1] + lab + 4); g.stroke();
+    }
+    g.globalAlpha = 1; g.fillStyle = col;
+    const arrowUp = (x, y) => { g.beginPath(); g.moveTo(x, y); g.lineTo(x - 3, y + 5); g.lineTo(x + 3, y + 5); g.fill(); };
+    if (pts.length) { const [x1, y1] = pts[0]; g.beginPath(); g.moveTo(x1 - 8, y1); g.lineTo(x1 - 13, y1 - 3); g.lineTo(x1 - 13, y1 + 3); g.fill(); }
+    if (joins) arrowUp(join[0], join[1] + lab + 4);
+    edgeLabel((from[0] + (pts.length ? pts[0][0] : join[0])) / 2, yRow - 7, b.mode, 0.9);
+    for (let i = 0; i + 1 < pts.length; i++) edgeLabel((pts[i][0] + pts[i + 1][0]) / 2, pts[i][1] - 8, primaryMode(DECAY.get(pts[i][2])), 0.8);
+  }
+  // nodes and their labels
+  decayHit = [];
+  const node = (x, y, k) => {
+    const c = CHART_BY_KEY.get(k), e = DECAY.get(k), found = discovered.has(k);
+    const col = c.stable ? '#f2f6ff' : modeCss(primaryMode(e)?.mode);
+    if (k === selKey) {
+      g.fillStyle = 'rgba(255,213,107,.18)'; g.beginPath(); g.arc(x, y, 15, 0, TAU); g.fill();
+      g.strokeStyle = '#ffd56b'; g.lineWidth = 1.6; g.beginPath(); g.arc(x, y, 11, 0, TAU); g.stroke();
+    }
+    if (found) { g.fillStyle = col; g.beginPath(); g.arc(x, y, 6.5, 0, TAU); g.fill(); }
+    else { g.setLineDash([2, 2]); g.strokeStyle = col; g.globalAlpha = 0.6; g.lineWidth = 1.2; g.beginPath(); g.arc(x, y, 6, 0, TAU); g.stroke(); g.setLineDash([]); g.globalAlpha = 1; }
+    g.textAlign = 'center';
+    g.fillStyle = found ? 'rgba(235,242,255,.95)' : 'rgba(235,242,255,.4)'; g.font = `13px ${FONT}`;
+    g.fillText(isoTxt(c.A, c.Z), x, y + 23);
+    g.fillStyle = found ? 'rgba(200,215,245,.6)' : 'rgba(200,215,245,.3)'; g.font = `10px ${FONT}`;
+    g.fillText(!found ? '?' : c.stable ? 'stable' : fmtHL(e.hl) || '?', x, y + 35);
+    decayHit.push([x, y, k]);
+  };
+  for (const k of M) node(...P.get(k), k);
+  for (const { pts } of B) for (const [x, y, k] of pts) node(x, y, k);
+  decayFade();
+  const end = CHART_BY_KEY.get(M[M.length - 1]);
+  if (!end.stable && M.length > 1) { const [x, y] = P.get(M[M.length - 1]); g.fillStyle = 'rgba(200,215,245,.45)'; g.font = `12px ${FONT}`; g.textAlign = 'left'; g.fillText('…', x + 14, y + 4); }
+}
+// fade the right edge while more of the chain is off to the side
+function decayFade() { const b = $('decayBody'); b.classList.toggle('more', b.classList.contains('tree') && b.scrollLeft + b.clientWidth < b.scrollWidth - 4); }
 // keep the one-line nuclide info above whatever panel is open at the bottom
 function placeInfo() {
   const info = $('info');
@@ -2895,14 +2985,30 @@ function placeInfo() {
 }
 {
   const body = document.getElementById('decayBody');
-  body.addEventListener('click', (e) => { const n = e.target.closest('.nc'); if (n) chartSelect(+n.dataset.k); });
+  const nearest = (e) => {
+    const cv = document.getElementById('decayCv'); if (!cv || e.target !== cv) return -1;
+    const r = cv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+    let best = -1, bd = 24 * 24;
+    for (const [hx, hy, k] of decayHit) { const d = (hx - x) ** 2 + (hy + 14 - y) ** 2 * 0.6; if (d < bd) { bd = d; best = k; } }
+    return best;
+  };
+  body.addEventListener('scroll', () => decayFade(), { passive: true });
+  body.addEventListener('click', (e) => {
+    const n = e.target.closest('.nc'); if (n) { chartSelect(+n.dataset.k); return; }
+    const k = nearest(e); if (k >= 0) chartSelect(k);
+  });
+  body.addEventListener('pointermove', (e) => {
+    if (e.pointerType !== 'mouse') return;
+    const k = nearest(e); if (k < 0) return;
+    const c = CHART_BY_KEY.get(k); hoverKey = k; hoverPath = []; setInfo(infoHTML(c));
+  });
   body.addEventListener('pointerover', (e) => {
     const n = e.target.closest('.nc'); if (!n || e.pointerType !== 'mouse') return;
     const c = CHART_BY_KEY.get(+n.dataset.k); hoverKey = c.key; hoverPath = []; setInfo(infoHTML(c));
   });
   document.getElementById('decayX').addEventListener('click', () => chartSelect(-1));
   document.getElementById('decay').addEventListener('wheel', (e) => e.stopPropagation());
-  addEventListener('resize', () => { if (chartOn) placeInfo(); });
+  addEventListener('resize', () => { if (chartOn) placeInfo(); if (selKey >= 0 && DECAY_TREE) decayTreeDraw(); });
 }
 function hoverAt(px, py) {
   let best = null, bd = 16 * 16;
