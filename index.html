@@ -2826,16 +2826,17 @@ function beamProduct(k, x, y, z, d, v) {
   else addPart({ k: 'ion', Z, A, x, y, z, vx: d[0] * v, vy: d[1] * v, vz: d[2] * v, ax: randDir(), age: 0, life: 1.2 });
   discover(Z, A, x, y, z);
 }
-function pickIn(y) {                              // one index drawn by its share of y (which sums to 1)
-  let u = rnd(), g = 0;
-  for (; g < GN - 1; g++) if ((u -= y[g]) <= 0) break;
-  return g;
+function pickIn(h) {                              // one product drawn by its share: a binary search of the running sum
+  const u = rnd() * h.cd[h.cd.length - 1];
+  let lo = 0, hi = h.cd.length - 1;
+  while (lo < hi) { const m = (lo + hi) >> 1; if (h.cd[m] < u) lo = m + 1; else hi = m; }
+  return GK[h.ix[lo]];
 }
 function beamHit(n, dir, c) {
   const tk = dir < 0 ? 0 : n.Z >= 90 ? (n.type === 'U235' ? 92235 : n.type === 'PU' ? 94239 : 92238) : 48113;
   const t = beamTab(tk), { x, y, z } = n;
   n.dead = true;
-  if (state === ST_PLAY) tally(t.cum, wNow() * BEAM.K, null);
+  if (state === ST_PLAY) tally(t.cv, wNow() * BEAM.K, t.ci);
   flash(x, y, z, 0.55 * n.R + 0.3, c, 5, 0.22); ring(x, y, z, cam.fwd, c, 2.5, n.R * 2.2, 0.4); SND.split(x);
   // the cascade's fast neutrons: the core's source, as in an accelerator-driven system (tens a reaction; a few drawn)
   const nn = n.A > 200 ? 4 : 2;
@@ -2843,7 +2844,7 @@ function beamHit(n, dir, c) {
   kAdd(true, nn);
   for (let i = 0; i < 2; i++) { const d = randDir(), v = rand(3, 5); addPart({ k: 'ion', Z: 1, A: 1, x, y, z, vx: d[0] * v, vy: d[1] * v, vz: d[2] * v, ax: randDir(), age: 0, life: 0.6 }); }
   // what the screen shows: a channel, then its product(s)
-  const ch = rnd() < t.pr[0] ? 0 : 1, k = GK[pickIn(t.ch[ch])], Z = (k / 1000) | 0, A = k % 1000;
+  const ch = rnd() < t.pr[0] ? 0 : 1, k = pickIn(t.ch[ch]), Z = (k / 1000) | 0, A = k % 1000;
   const fwd = dir < 0;                             // inverse kinematics: the 238U beam's products fly on with it
   const dv = () => { const d = randDir(); return fwd ? norm3([d[0] * 0.35, d[1] * 0.35, -1]) : d; };
   const d = dv();
@@ -3091,10 +3092,10 @@ function cumYield(t) {
 // one count per nuclide of the whole chart, whatever made it: fission and the beams add to the same Poisson sum
 const GK = [...DECAY.keys()], GIX = new Map(GK.map((k, i) => [k, i])), GN = GK.length, R2G = Int32Array.from(RK, (k) => GIX.get(k));
 const LAM = new Float64Array(GN), LAM0 = new Float64Array(GN), THR = new Float64Array(GN).fill(-1);
-function tally(c, dw, map) {                                    // c: expected per event (over RK with map, else the chart)
+function tally(c, dw, map) {                                    // c: expected per event; map: their chart indices
   for (let j = 0; j < c.length; j++) {
     if (!(c[j] > 0)) continue;
-    const g = map ? map[j] : j, L = (LAM[g] += dw * c[j]);
+    const g = map[j], L = (LAM[g] += dw * c[j]);
     if (THR[g] === -2) continue;                                  // already found
     if (THR[g] < 0) THR[g] = -Math.log(1 - rnd());
     if (L < THR[g]) continue;
@@ -3178,20 +3179,23 @@ function beamTab(key) {                            // key: the target's Z·1000 
   const chan = key ? [[1 - (act ? BEAM.pFis : 0), 1, (c) => rudstam(c, Zt, At)]] : [[1 - BEAM.uFis, 1, (c) => epax(c, 92, 238)]];
   if (!key) chan.push([BEAM.uFis, 2, (c) => fisYield(c, 92, 238, 2.5, [[0.3, 138, 5], [0.3, 97.5, 5], [0.4, 117.8, 15]], 0.7, 0.7, 0.5, 1.65)]);
   else if (act) chan.push([BEAM.pFis, 2, (c) => fisYield(c, Zt - 1.5, At - 12, 6, [[1, (At - 18) / 2, 14]], 0.7, 1.15, 0)]);
-  const cum = new Float32Array(GN), ch = [], pr = [];
+  const cum = new Float32Array(GN), c = new Float64Array(GN), ch = [], pr = [];
   for (const [f, m, fn] of chan) {                // f: the channel's share of reactions; m: products per reaction
-    const c = new Float64Array(GN); fn(c);
+    c.fill(0); fn(c);
     let s = 0; for (let g = 0; g < GN; g++) s += c[g];
-    const y = new Float32Array(GN); for (let g = 0; g < GN; g++) { y[g] = c[g] / s; cum[g] += f * m * y[g]; }
-    ch.push(y); pr.push(f);
+    const ix = [], cd = []; let run = 0;            // to draw from: the products worth drawing, as a running sum
+    for (let g = 0; g < GN; g++) { const y = c[g] / s; cum[g] += f * m * y; if (y >= 1e-7) { ix.push(g); cd.push(run += y); } }
+    ch.push({ ix: Uint16Array.from(ix), cd: Float32Array.from(cd) }); pr.push(f);
   }
-  t = { ch, pr, cum: feed(cum, GG ??= decayGraph(GK, GIX)) };
+  feed(cum, GG ??= decayGraph(GK, GIX));
+  const ci = [], cv = [];                          // kept sparse: what can count even at the top range
+  for (let g = 0; g < GN; g++) if (cum[g] >= BEAM.CUT) { ci.push(g); cv.push(cum[g]); }
+  t = { ch, pr, ci: Uint16Array.from(ci), cv: Float32Array.from(cv) };
   beamTabs.set(key, t); return t;
 }
 const BEAM_KEYS = [92235, 92238, 94239, 48113, 0];
 for (const key of BEAM_KEYS) {                     // the chart's reach grows by whatever a beam can make
-  const c = beamTab(key).cum;
-  for (let g = 0; g < GN; g++) if (c[g] >= BEAM.CUT) REACH.add(GK[g]);
+  for (const g of beamTab(key).ci) REACH.add(GK[g]);
 }
 beamTabs.clear();                                  // rebuilt on the first shot: until then, nothing held
 const CHART = [], CHART_BY_KEY = new Map(), rowSpan = new Map(), colSpan = new Map();
