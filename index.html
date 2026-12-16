@@ -2721,7 +2721,7 @@ function buildScene() {
     }
   }
 
-  if (state === ST_PLAY) drawShip(now, focus ? 1 - smooth(0, 0.6, slowT) : 1);
+  if (state === ST_PLAY) { drawShip(now, focus ? 1 - smooth(0, 0.6, slowT) : 1); drawSpin(now); }
 }
 // 4He: two protons and two neutrons, packed tight, tumbling; a faint orange wake marks it as alpha
 const _al = [0, 0, 0];
@@ -2774,6 +2774,24 @@ function drawPhoton(p, fade) {
     const x = p.x - d[0] * s, y = p.y - d[1] * s, z = p.z - d[2] * s;
     streak(x, y, z, x + e1[0] * amp, y + e1[1] * amp, z + e1[2] * amp, 0.005, cE, fade * PH.aArrow, PH.kArrow);
   }
+}
+// the command's trace: beads close a ring round the ship in the drawn sense; when it closes, it breathes
+const SPIN_COL = { 1: lin(1.0, 0.72, 0.42), [-1]: lin(0.62, 0.55, 1.0) };
+function drawSpin(now) {
+  const u = spinProgress(); if (u < 0.08) return;
+  const dir = SPIN.done || (SPIN.sum > 0 ? 1 : -1), c = SPIN_COL[dir], N = 30, n = Math.round(u * N), R = 0.78;
+  const pulse = SPIN.done ? 1 + 0.5 * Math.sin((now - SPIN.doneT / 1000) * 18) : 1;
+  for (let i = 0; i < n; i++) {
+    const a = Math.PI / 2 - dir * TAU * i / N;                // from the top, clockwise on screen for dir = +1
+    ball(ship.x + R * Math.cos(a), ship.y + R * Math.sin(a), 0, 0.028, c, (SPIN.done ? 0.9 : 0.35 + 0.5 * i / N) * pulse, 1, 3);
+  }
+  if (SPIN.done) ball(ship.x, ship.y, 0, 0.5, c, 0.12 * pulse, 1, 2);
+}
+// placeholder until the beams exist: the command is read, and shown
+function spinFire(dir) {
+  const c = SPIN_COL[dir];
+  ring(ship.x, ship.y, 0, [0, 0, 1], c, 3, 1.6, 0.5); flash(ship.x, ship.y, 0, 0.4, c, 4, 0.2);
+  log(dir > 0 ? '\u21bb CW \u2014 proton beam (spallation)' : '\u21ba CCW \u2014 heavy-ion beam (fragmentation)', true, 2.2);
 }
 function drawShip(now, vis) {
   if (vis < 0.02) return;
@@ -4621,6 +4639,40 @@ function twoFingers() {
   return { m: [(a.x + b.x) / 2, (a.y + b.y) / 2], d: hyp2(a.x - b.x, a.y - b.y), a: Math.atan2(b.y - a.y, b.x - a.x), a0: a, b0: b };
 }
 let activePtr = null;
+// ---- a small loop drawn while holding: the special beam's command --------------------------------
+// The stroke's heading is followed point to point; its turns add up with sign (screen y points down, so
+// a positive sum is clockwise). One full turn inside a second, kept small and unbroken, arms the beam:
+// SPIN.done = +1 clockwise, −1 counter-clockwise. Fixed ring buffers: nothing is allocated per move.
+const SPIN_N = 96, SPIN = { t: new Float64Array(SPIN_N), x: new Float32Array(SPIN_N), y: new Float32Array(SPIN_N), a: new Float32Array(SPIN_N),
+                            i: 0, n: 0, lx: 0, ly: 0, h: NaN, on: false, sum: 0, ok: false, done: 0, doneT: 0 };
+function spinReset(x, y) { SPIN.n = 0; SPIN.h = NaN; SPIN.lx = x; SPIN.ly = y; SPIN.sum = 0; SPIN.ok = false; }
+function spinStart(x, y) { spinReset(x, y); SPIN.on = true; SPIN.done = 0; }
+function spinFeed(x, y, t) {
+  const S = SPIN; if (!S.on || S.done) return;
+  const dx = x - S.lx, dy = y - S.ly;
+  if (dx * dx + dy * dy < 16) return;                       // under 4 px: jitter, not stroke
+  const last = S.n ? S.t[(S.i + SPIN_N - 1) % SPIN_N] : t;
+  if (t - last > 250) spinReset(S.lx, S.ly);                // a pause breaks the loop
+  const h = Math.atan2(dy, dx);
+  let da = S.h === S.h ? h - S.h : 0;
+  da = Math.atan2(Math.sin(da), Math.cos(da));
+  if (Math.abs(da) > 2.2) { spinReset(x, y); S.h = h; return; }   // a sharp reversal: a zigzag, not a circle
+  S.h = h; S.lx = x; S.ly = y;
+  S.t[S.i] = t; S.x[S.i] = x; S.y[S.i] = y; S.a[S.i] = da; S.i = (S.i + 1) % SPIN_N; if (S.n < SPIN_N) S.n++;
+  // the last second only: its turning and its extent
+  let sum = 0, x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+  for (let k = 0, j = S.i; k < S.n; k++) {
+    j = (j + SPIN_N - 1) % SPIN_N;
+    if (t - S.t[j] > 1000) { S.n = k; break; }
+    sum += S.a[j]; x0 = Math.min(x0, S.x[j]); x1 = Math.max(x1, S.x[j]); y0 = Math.min(y0, S.y[j]); y1 = Math.max(y1, S.y[j]);
+  }
+  const size = Math.max(x1 - x0, y1 - y0), big = Math.min(220, 0.4 * Math.min(innerWidth, innerHeight));
+  S.ok = size <= big; S.sum = sum;
+  if (S.ok && size >= 24 && Math.abs(sum) >= TAU * 0.92) {
+    S.done = sum > 0 ? 1 : -1; S.doneT = performance.now(); buzz(25); SND.chime(S.done > 0 ? 82 : 26);
+  }
+}
+const spinProgress = () => SPIN.done ? 1 : SPIN.on && SPIN.ok ? clamp(Math.abs(SPIN.sum) / TAU, 0, 1) : 0;
 canvas.addEventListener('pointerdown', (e) => {
   SND.init();
   const now = performance.now();
@@ -4652,7 +4704,7 @@ canvas.addEventListener('pointerdown', (e) => {
     if (p) pointer = p;
     if (e.button === 2) { fire(true); return; }
   }
-  activePtr = e.pointerId; ship.charge = 0;
+  activePtr = e.pointerId; ship.charge = 0; spinStart(e.clientX, e.clientY);
   canvas.setPointerCapture(e.pointerId);
 });
 canvas.addEventListener('pointermove', (e) => {
@@ -4695,6 +4747,7 @@ canvas.addEventListener('pointermove', (e) => {
     return;
   }
   if (state !== ST_PLAY) return;
+  if (activePtr === e.pointerId) spinFeed(e.clientX, e.clientY, e.timeStamp || performance.now());
   if (e.pointerType === 'touch') {
     if (activePtr !== e.pointerId || !G.rel) return;
     // relative steering: the finger can be anywhere, the ship moves with it (a little faster)
@@ -4728,6 +4781,8 @@ const release = (e) => {
   }
   if (activePtr !== e.pointerId) return;
   activePtr = null; G.rel = null;
+  const sp = SPIN.done; SPIN.on = false; SPIN.done = 0;
+  if (state === ST_PLAY && sp) { spinFire(sp); ship.charge = -1; return; }
   if (state === ST_PLAY && ship.charge >= 0) fire(false);
 };
 canvas.addEventListener('pointerup', release);
