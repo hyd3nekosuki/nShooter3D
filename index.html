@@ -181,7 +181,6 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   .hud.off { opacity: 0; }
   .lbl { font-size: 10px; letter-spacing: .32em; opacity: .5; }
   .val { font-size: 24px; font-variant-numeric: tabular-nums; margin-top: 2px; }
-  #hudScore { top: 20px; left: 26px; }
   #hudTime { top: 20px; right: 26px; text-align: right; }
   #hudChain { top: 20px; left: 50%; transform: translateX(-50%); text-align: center; }
   #hudChain .val { font-size: 20px; }
@@ -196,7 +195,10 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
            background: rgba(255,255,255,.10); pointer-events: none; transition: opacity .6s; }
   #power i { display: block; height: 100%; width: 100%; background: #9fe3ff; transform-origin: left; }
   #power.off { opacity: 0; }
-  #meter { top: 84px; left: 26px; }
+  #meter { top: 20px; left: 26px; }
+  #meter .lbl { margin-bottom: 6px; }
+  #meterZap { fill: none; stroke: #cfeeff; stroke-width: .9; stroke-linejoin: bevel; filter: drop-shadow(0 0 2px #6fc8ff); }
+  #meter.zap path, #meter.zap line:not(#meterN) { stroke-opacity: 1; filter: drop-shadow(0 0 3px #8fd8ff); }
   #meter svg { display: block; overflow: visible; }
   #vUnit { text-align: center; font-size: 15px; font-weight: 400; letter-spacing: .06em; opacity: .85;
            margin-top: 1px; transition: transform .4s, color .4s; }
@@ -372,10 +374,9 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 <body>
 <canvas id="c"></canvas>
 
-<div id="hudScore" class="hud off"><div class="lbl">SCORE</div><div class="val" id="vScore">0</div></div>
 <div id="hudChain" class="hud off"><div class="lbl">CHAIN</div><div class="val"><span id="vChain">0</span><small id="vChainMax">max 0</small></div><div class="kv"><i>k</i><b id="vK">–</b></div></div>
 <div id="hudTime" class="hud off"><div class="lbl">TIME</div><div class="val" id="vTime">60</div></div>
-<div id="meter" class="hud off"><svg id="meterSvg" width="68" height="36" viewBox="18 10 68 36"></svg><div id="vUnit">pW</div></div>
+<div id="meter" class="hud off"><div class="lbl">POWER</div><svg id="meterSvg" width="68" height="36" viewBox="18 10 68 36"></svg><div id="vUnit">pW</div></div>
 <div id="power" class="off"><i id="vPower"></i></div>
 <div id="mini" class="off"><div class="cap">NUCLIDES<b id="vFoundMini">0</b></div><canvas id="miniChart"></canvas></div>
 <div id="log"></div>
@@ -1156,12 +1157,13 @@ const eAdd = (q) => { if (state !== ST_PLAY || !(q > 0)) return; pwrRate += q / 
 const eTotal = () => eRun + eRunC;
 // mean thermal power of the run: the energy released over the time it took (game time, slow motion included)
 const MEV_J = 1.602176634e-13;
-function fmtW(w) {
-  if (!(w > 0)) return '0 W';
+const fmtW = (w) => fmtSI(w, 'W'), fmtJ = (j) => fmtSI(j, 'J');
+function fmtSI(w, u) {
+  if (!(w > 0)) return '0 ' + u;
   const P = ['f', 'p', 'n', 'µ', 'm', '', 'k', 'M', 'G'];
   let i = clamp(Math.floor(Math.log10(w) / 3) + 5, 0, 8), v = w / 10 ** ((i - 5) * 3);
   if (+v.toPrecision(3) >= 1000 && i < 8) { i++; v /= 1000; }   // 999.7 rounds up to the next prefix, not to 1.00e+3
-  return `${v.toPrecision(3)} ${P[i]}W`;
+  return `${v.toPrecision(3)} ${P[i]}${u}`;
 }
 const MODE = {
   'A': [-2, -4], 'B+': [-1, 0], 'B+A': [-3, -4], 'B+P': [-2, -1], 'B-': [1, 0], 'B-2N': [1, -2], 'B-3N': [1, -3],
@@ -1355,7 +1357,6 @@ function capture(n, b) {
     focus = n; slowT = SLOW_LEN * 0.7;
     log(`${isoHTML(238, 92)} + n → ${isoHTML(239, 92)}* → ${isoHTML(239, 92)} + γ${fmtMeV(SN_U239)}`, false, 3);
   } else if (state === ST_PLAY) log(`${isoHTML(238, 92)}(n,γ)${isoHTML(239, 92)} radiative capture`);
-  if (state === ST_PLAY) score += b.observe ? 20 : 10;
 }
 function reshape(n) { n.sh = shapeOf(n.Z, n.A); deformPts(n.us, n.isP.length, n.sh, n.u); }
 const extend = (a, k) => { const b = new a.constructor(a.length + k); b.set(a); return b; };
@@ -1528,23 +1529,24 @@ function reflectFx(b) {
   }
   ship.shield = 1; ship.hx = b.x - ship.x; ship.hy = b.y - ship.y;
   SND.reflect(b.x);
-  if (state === ST_PLAY) score += 5;
 }
 // fission rate -> Cherenkov glow (heat ≈ fissions/s ÷ 0.8)
 let heat = 0, glow = 0;
-let score = 0, timeLeft = 60, chainNow = 0, chainMax = 0, fissionCount = 0, chainTimer = 0;
+let timeLeft = 60, chainNow = 0, chainMax = 0, fissionCount = 0, chainTimer = 0;
 let timeScale = 1, slowT = 0, focus = null, shake = 0, demoT = 0, spawnT = 0, firstFission = true;
 // the climax. The core is kept just below critical, so it is not criticality: it is a burst of fissions,
 // `need` of them inside `win` seconds of play. Then for six bars (174 bpm) the core is in a power EXCURSION
 // (the reactor-physics word for a rapid rise of power):
 // the music drops, fuel pours in, the ship fires freely, and everything scored counts twice.
 const CLIMAX = { need: 11, win: 2, len: 6 * 4 * 60 / 174, cool: 12 };
-let fisTimes = [], playClock = 0, climaxT = 0, climaxCool = 0, climaxScore0 = 0, hitStop = 0;
+let fisTimes = [], playClock = 0, climaxT = 0, climaxCool = 0, hitStop = 0;
 // k, the neutron multiplication factor, exactly as the original nShooter computes it (computeMultFactor):
 // S = neutrons the ship fired, F = neutrons released by fission (prompt + delayed), both over the whole run,
 // k = F / (F + S). The source neutron is not counted, as the original's white practice neutron is not.
 const kStat = { F: 0, S: 0, shown: '', t: 0 };
-const kAdd = (src, n = 1) => { if (state !== ST_PLAY) return; if (src) kStat.S += n; else kStat.F += n; };
+const kAdd = (src, n = 1) => { if (state !== ST_PLAY) return; if (src) { kStat.S += n; kWin.S += n; } else { kStat.F += n; kWin.F += n; } };
+const kWin = { F: 0, S: 0 };                         // the last few seconds only (decays, τ 3 s): the burst's own k
+const kRecent = () => (kWin.F + kWin.S > 0 ? kWin.F / (kWin.F + kWin.S) : 0);
 const kRun = () => (kStat.F + kStat.S > 0 ? kStat.F / (kStat.F + kStat.S) : 0);
 // ---- the reactor's power: the screen is a sample of the whole core ----------------------------
 // The ship is the core's neutron source: a subcritical core driven by an accelerator, P ∝ S·M with
@@ -1554,7 +1556,7 @@ const kRun = () => (kStat.F + kStat.S > 0 ? kStat.F / (kStat.F + kStat.S) : 0);
 // ranges itself up (a reading, not the beam: the fissions behind the rise are already on screen).
 const PFX = ['f', 'p', 'n', 'µ', 'm', '', 'k', 'M', 'G'], R0 = 1;
 const PWR_TAU = 1.5;                             // the meter: power over the last ~1.5 s
-let rangeI = R0, srcI = R0, pwrRate = 0, needle = 0;   // rangeI: the meter's unit; srcI: the beam; pwrRate: MeV/s on screen
+let rangeI = R0, srcI = R0, pwrRate = 0, needle = 0, needleV = 0, runPeak = 0, pulsePeak = 0;   // rangeI: the meter's unit; srcI: the beam; pwrRate: MeV/s on screen
 const wNow = () => 1000 ** (srcI - R0);
 const M_A0 = -130, M_A1 = -50, M_CX = 52, M_CY = 66, M_R = 50;   // the dial: a shallow arc, like a panel meter
 (() => {
@@ -1565,16 +1567,34 @@ const M_A0 = -130, M_A1 = -50, M_CX = 52, M_CY = 66, M_R = 50;   // the dial: a 
     const d = M_A0 + (M_A1 - M_A0) * i / 10, [x0, y0] = pt(d, M_R), [x1, y1] = pt(d, M_R - (i % 5 ? 4 : 8));
     h += `<line x1="${x0}" y1="${y0}" x2="${x1}" y2="${y1}" stroke="#dbe6ff" stroke-opacity="${i % 5 ? .35 : .6}"/>`;
   }
+  h += `<polyline id="meterZap" points="" opacity="0"/>`;
   h += `<line id="meterN" x1="${M_CX}" y1="${M_CY - M_R + 20}" x2="${M_CX}" y2="${M_CY - M_R - 3}" stroke="#9fe3ff" stroke-width="1.2" style="filter:drop-shadow(0 0 3px #5fb8ff)"/>`;
   document.getElementById('meterSvg').innerHTML = h;
 })();
+const noise = (i, t) => { const x = Math.sin(i * 12.9898 + t * 78.233) * 43758.5453; return x - Math.floor(x); };   // looks only: not the game's dice
 function syncMeter(rdt) {
-  const v = Math.min(1.04, pwrRate * MEV_J * wNow() / 1000 ** (rangeI - 5) / 1000);
-  needle += (v - needle) * (1 - Math.exp(-rdt * 5));
+  const P = pwrRate * MEV_J * wNow();                               // the real power, W
+  runPeak = Math.max(runPeak, P); if (climaxT > 0) pulsePeak = Math.max(pulsePeak, P);
+  const v = Math.min(1.04, P / 1000 ** (rangeI - 5) / 1000);
+  // a moving-coil needle: a damped spring, so it overshoots a little and swings back
+  const h = Math.min(rdt, 0.05);
+  needleV += (110 * (v - needle) - 13 * needleV) * h; needle += needleV * h;
   if (needle > 1 && v > 1 && rangeI < PFX.length - 1) {            // over full scale: the next unit
-    rangeI++; needle /= 1000; unitPop(true);
+    rangeI++; needle /= 1000; needleV /= 1000; unitPop(true);
+    const m = $('meter'); m.classList.add('zap'); setTimeout(() => m.classList.remove('zap'), 140); SND.reflect(0);
   }
-  $('meterN').setAttribute('transform', `rotate(${(M_A0 + (M_A1 - M_A0) * needle + 90).toFixed(2)} ${M_CX} ${M_CY})`);
+  const t = performance.now() / 1000, hot = climaxT > 0;
+  const shown = needle + (hot ? (noise(1, t) - 0.5) * 0.025 : 0);  // the excursion: the needle chatters
+  $('meterN').setAttribute('transform', `rotate(${(M_A0 + (M_A1 - M_A0) * clamp(shown, -0.02, 1.04) + 90).toFixed(2)} ${M_CX} ${M_CY})`);
+  const z = $('meterZap');
+  if (!hot) { if (z.getAttribute('opacity') !== '0') z.setAttribute('opacity', '0'); return; }
+  // and current crackles along the scale: a jagged arc that runs and flickers
+  const s0 = (t * 1.3) % 1, pts = [];
+  for (let i = 0; i <= 14; i++) {
+    const u = clamp(s0 - 0.25 + i * 0.05, 0, 1), d = (M_A0 + (M_A1 - M_A0) * u) * Math.PI / 180, r = M_R + (noise(i, t) - 0.5) * 7;
+    pts.push(`${(M_CX + r * Math.cos(d)).toFixed(1)},${(M_CY + r * Math.sin(d)).toFixed(1)}`);
+  }
+  z.setAttribute('points', pts.join(' ')); z.setAttribute('opacity', (0.45 + 0.55 * noise(99, t)).toFixed(2));
 }
 const unitTxt = () => PFX[rangeI] + 'W';
 function unitPop(up) {
@@ -1589,7 +1609,8 @@ function unitPop(up) {
 let tokens = [], tokenT = 0, chainHold = 0, chainHoldT = 0;
 function spawnToken() {
   const s = climaxT > 0 ? 4 : chainHold < 3 ? 1 : chainHold < 6 ? 2 : chainHold < 10 ? 3 : 4;
-  const x = Math.log2(1 / (1 - Math.min(kRun(), 0.999)) / 2 ** (rangeI - R0 + 1));   // M over what this range needs
+  const k = climaxT > 0 ? Math.max(kRun(), kRecent()) : kRun();   // in the excursion: the burst's own multiplication
+  const x = Math.log2(1 / (1 - Math.min(k, 0.999)) / 2 ** (rangeI - R0 + 1));   // M over what this range needs
   let up = rnd() < clamp(0.5 + 0.2 * x, 0.1, 0.85);
   const sm = up ? clamp(1 + Math.floor(x), 1, s) : s;
   let wsum = 0; for (let d = 1; d <= sm; d++) wsum += 1 / d;     // the nearer step the likelier
@@ -1609,7 +1630,7 @@ function takeToken(t) {
 }
 function tokensStep(dt, rdt) {
   if (chainNow >= chainHold) { chainHold = chainNow; chainHoldT = 4; } else if ((chainHoldT -= rdt) <= 0) chainHold = chainNow;
-  if ((tokenT -= dt) <= 0) { tokenT = rand(5, 8); if (tokens.length < 2) spawnToken(); }
+  if ((tokenT -= dt) <= 0) { tokenT = climaxT > 0 ? rand(3, 4.5) : rand(5, 8); if (tokens.length < 2) spawnToken(); }
   for (const t of tokens) {
     const z0 = t.z; t.z += t.vz * dt; t.t += dt;
     if (z0 < 0 && t.z >= 0 && hyp2(t.x - ship.x, t.y - ship.y) < 1.1) takeToken(t);
@@ -1674,7 +1695,7 @@ function sourceNeutron() {
   floatTag('<i>SOURCE</i>n', 'src', x0, y0, z0);
 }
 function startClimax() {
-  climaxT = CLIMAX.len; climaxScore0 = score; hitStop = 0.42;
+  climaxT = CLIMAX.len; hitStop = 0.42; pulsePeak = 0; pulseE0 = eTotal(); pulseF0 = fissionCount; tokenT = Math.min(tokenT, 1.2);
   flashAmt = Math.max(flashAmt, 0.3); shake = Math.max(shake, 0.28);
   ring(ship.x, ship.y, -6, [0, 0, 1], COL.cher, 4, 9, 0.9);
   ring(0, 0, -22, [0, 0, 1], COL.white, 2.5, 20, 1.3);
@@ -1682,11 +1703,12 @@ function startClimax() {
   banner('EXCURSION', `POWER EXCURSION${'\u2003'}${fisTimes.length} FISSIONS IN ${CLIMAX.win} s`);
   document.body.classList.add('climax');
 }
+// the pulse is summed up as a pulsed reactor reports one (NSRR, TRIGA): its peak power and the energy it set free
+let pulseE0 = 0, pulseF0 = 0;
 function endClimax() {
-  const bonus = Math.max(0, score - climaxScore0);       // everything earned in the excursion counts twice
-  score += bonus; climaxT = 0; climaxCool = CLIMAX.cool;
+  climaxT = 0; climaxCool = CLIMAX.cool;
   document.body.classList.remove('climax');
-  banner(`+${bonus.toLocaleString()}`, 'EXCURSION ×2', 'small');
+  if (state === ST_PLAY) banner(`PEAK ${fmtW(pulsePeak)}`, `BURST ${fmtJ((eTotal() - pulseE0) * MEV_J)}${'\u2003'}${fissionCount - pulseF0} FISSIONS`, 'small');
 }
 
 // =====================================================================
@@ -1755,8 +1777,7 @@ function absorbIn(zn, b) {
   b.dead = true; zn.live--; linFate(b, zn.kind === 'B10' ? 'B' : 'C');
   if (zn.kind === 'B10') b10Capture(best, b); else cdCapture(best, b);
   if (zn.live <= 0 && state === ST_PLAY) {
-    score += 300;
-    floatTag(`<i>BURNED OUT</i>+300`, 'bred', zn.x, zn.y, zn.z);
+    floatTag(`<i>BURNED OUT</i>${isoHTML(10, 5)}`, 'bred', zn.x, zn.y, zn.z);
   }
   return true;
 }
@@ -1776,7 +1797,6 @@ function b10Capture(a, b) {
   flash(a.x, a.y, a.z, 0.3, COL.B10.halo, 2.2, 0.25);
   SND.absorb(a.x, 0);
   if (state === ST_PLAY) {
-    score += 15;
     log(`${isoHTML(10, 5)}(n,α)${isoHTML(7, 3)}${ex ? '*' : ''}${fmtMeV(Q)}${ex ? ' γ 478 keV' : ''}`);
   }
 }
@@ -1798,7 +1818,6 @@ function cdCapture(a, b) {
   flash(a.x, a.y, a.z, 0.35, COL.CD.halo, 2.2, 0.2);
   SND.absorb(a.x, 1);
   if (state === ST_PLAY) {
-    score += 10;
     log(`${isoHTML(113, 48)}(n,γ)${isoHTML(114, 48)}${fmtMeV(sn / 1000)}`);
   }
 }
@@ -1982,7 +2001,6 @@ function startFission(nu, n) {
   fissionCount++; heat += 1; SND.hit(n.gen, nu.x);
   // chain bookkeeping: generation of the neutron that caused it
   chainNow = Math.max(chainNow, n.gen + 1); chainMax = Math.max(chainMax, chainNow); chainTimer = 2.5;
-  if (state === ST_PLAY) score += Math.round(100 * (1 + 0.5 * n.gen) * (n.delayed ? 2 : 1));
   ship.power = Math.min(1, ship.power + 0.06);
   flash(nu.x, nu.y, nu.z, 0.22, COL.white, 2.5, 0.15);
   // one line, nothing more
@@ -2279,6 +2297,7 @@ function update(rdt) {
   if (state === ST_PLAY) {
     playClock += dt;
     pwrRate *= Math.exp(-dt / PWR_TAU);
+    { const d = Math.exp(-dt / 3); kWin.F *= d; kWin.S *= d; }
     tokensStep(dt, rdt);
     while (fisTimes.length && fisTimes[0] < playClock - CLIMAX.win) fisTimes.shift();
     if (sourceT > 0 && (sourceT -= rdt) <= 0) sourceNeutron();
@@ -2353,7 +2372,6 @@ function update(rdt) {
           n.type = 'PU'; n.Z = 94; n.A = 239; n.timer = 0; discover(94, 239, n.x, n.y, n.z); reshape(n);
           flash(n.x, n.y, n.z, 0.6, COL.PU.halo, 2.5, 0.3);
           if (state === ST_PLAY) {
-            score += 50;
             log(`BREEDING fertile ${isoHTML(238, 92)} → fissile ${isoHTML(239, 94)} ${isoHTML(239, 93)} β⁻ decay`, false, 3);
             floatTag(`<i>BREEDING</i>${isoHTML(239, 94)}`, 'bred', n.x, n.y, n.z);
           }
@@ -4033,7 +4051,7 @@ function log(html, rare = false, dur = 2.2) {
   if (!rare && el.classList.contains('rare') && logT > 0) return;   // let a rare line finish
   el.innerHTML = html; el.classList.toggle('rare', rare); el.classList.add('show'); logT = dur;
 }
-const hud = { score: -1, time: -1, chain: -1, max: -1, power: -1 };
+const hud = { time: -1, chain: -1, max: -1, power: -1 };
 function banner(big, sub, cls = '') {
   const b = $('banner');
   b.className = cls; b.innerHTML = `<div class="big">${big}</div><div class="sub2">${sub}</div>`;
@@ -4045,7 +4063,6 @@ function syncHUD(rdt) {
   if (state !== ST_PLAY) return;
   newFx(rdt);
   syncMeter(rdt);
-  if (hud.score !== score) { hud.score = score; $('vScore').textContent = score.toLocaleString(); }
   const t = Math.max(0, Math.ceil(timeLeft));
   if (hud.time !== t) { hud.time = t; $('vTime').textContent = t; }
   if (hud.chain !== chainNow) {
@@ -4066,7 +4083,7 @@ function syncHUD(rdt) {
   if (hud.power !== p) { hud.power = p; $('vPower').style.transform = `scaleX(${p / 100})`; }
 }
 function showPlayHUD(on) {
-  for (const id of ['hudScore', 'hudChain', 'hudTime', 'meter']) $(id).classList.toggle('off', !on);
+  for (const id of ['meter', 'hudChain', 'hudTime']) $(id).classList.toggle('off', !on);
   $('power').classList.toggle('off', !on);
   $('mini').classList.toggle('off', !on);
   if (on) drawMini();
@@ -4075,13 +4092,13 @@ function startGame() {
   if (chartOn) closeChart();
   state = ST_PLAY;
   resetWorld(true);
-  score = 0; timeLeft = settings.time; chainNow = 0; chainMax = 0; fissionCount = 0;
+  timeLeft = settings.time; chainNow = 0; chainMax = 0; fissionCount = 0;
   runNuclides = new Set(); runNew = new Set(); clearNewFx();
   ship.x = ship.tx = 0; ship.y = ship.ty = -1.2; ship.power = 1; ship.charge = -1;
   slowT = 0; focus = null;
   Object.assign(kStat, { F: 0, S: 0, shown: '', t: 0 }); eRun = 0; eRunC = 0; sourceT = 0.9; LIN = []; treeHide();
   zoneT = ABS.first; zoneN = 0;
-  rangeI = srcI = R0; pwrRate = 0; needle = 0; $('vUnit').textContent = unitTxt(); clearTokens(); tokenT = 4; chainHold = 0; chainHoldT = 0;
+  rangeI = srcI = R0; pwrRate = 0; needle = needleV = 0; runPeak = pulsePeak = 0; kWin.F = kWin.S = 0; $('vUnit').textContent = unitTxt(); clearTokens(); tokenT = 4; chainHold = 0; chainHoldT = 0;
   LAM.fill(0); LAM0.fill(0); THR.fill(-1);
   fisTimes = []; playClock = 0; climaxT = 0; climaxCool = 0; hitStop = 0; document.body.classList.remove('climax');
   for (const k in hud) hud[k] = -1;
@@ -4095,8 +4112,8 @@ function endGame() {
   showPlayHUD(false);
   settleUnseen(); saveDisc();
   const pair = (k, v) => `<i><span>${k}</span>${v}</i> `;          // a label never parts from its value
-  $('overLine').innerHTML = `<b>SHUTDOWN</b> ` + pair('SCORE', score.toLocaleString()) + pair('FISSIONS', fissionCount) +
-    pair('MAX CHAIN', chainMax) + pair('k', kRun().toFixed(5)) + pair('POWER', fmtW(eTotal() * MEV_J / Math.max(playClock, 1e-3))) + pair('NEW NUCLIDES', runNew.size);
+  $('overLine').innerHTML = `<b>SHUTDOWN</b> ` + pair('POWER', fmtW(eTotal() * MEV_J / Math.max(playClock, 1e-3))) + pair('PEAK', fmtW(runPeak)) +
+    pair('FISSIONS', fissionCount) + pair('MAX CHAIN', chainMax) + pair('k', kRun().toFixed(5)) + pair('NEW NUCLIDES', runNew.size);
   overT = 1.4;
 }
 let overT = 0;
