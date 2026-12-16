@@ -315,7 +315,38 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   #treeKey { font-size: 10px; letter-spacing: .05em; opacity: .6; padding: 0 14px 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #treeKey i { font-style: normal; margin: 0 .3em 0 .9em; }
   #treeKey i:first-child { margin-left: 0; }
-  body.treeOn #info { bottom: calc(68px + min(42vh, 360px)); }
+  /* decay chain of the selected nuclide */
+  #decay { position: fixed; left: 50%; transform: translateX(-50%); bottom: 58px; width: min(960px, calc(100vw - 48px));
+           max-height: 36vh; display: flex; flex-direction: column; background: rgba(7,10,24,.86);
+           border: 1px solid rgba(160,190,255,.16); border-radius: 12px; -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+           font-weight: 300; transition: opacity .3s; z-index: 6; }
+  #decay.off { opacity: 0; pointer-events: none; }
+  body.treeOn #decay { bottom: 100px; }
+  #decayHead { display: flex; align-items: baseline; gap: 12px; padding: 9px 10px 4px 14px; font-size: 11px; letter-spacing: .16em; white-space: nowrap; }
+  #decayHead b { font-weight: 400; letter-spacing: .3em; }
+  #decayHead .nm { font-size: 15px; letter-spacing: .06em; }
+  #decayHead .dim { opacity: .55; overflow: hidden; text-overflow: ellipsis; flex: 1; }
+  #decayHead i { font-style: normal; cursor: pointer; padding: 2px 9px; border-radius: 10px; opacity: .75; }
+  #decayHead i:hover { background: rgba(120,160,255,.16); opacity: 1; }
+  #decayBody { overflow-y: auto; padding: 4px 14px 10px; }
+  .dRow { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 2px; margin: 4px 0; }
+  .dRow.br { opacity: .8; font-size: 12px; padding-left: 4px; }
+  .dRow.br > .lbl { opacity: .55; margin-right: 6px; font-size: 12px; letter-spacing: 0; }
+  .nc { display: inline-flex; flex-direction: column; align-items: center; padding: 3px 8px 2px; border-radius: 7px; cursor: pointer;
+        border: 1px solid color-mix(in srgb, var(--c) 55%, transparent); background: color-mix(in srgb, var(--c) 12%, transparent);
+        font-size: 14px; line-height: 1.15; -webkit-tap-highlight-color: transparent; }
+  .nc small { font-size: 10px; opacity: .65; letter-spacing: .03em; }
+  .nc:hover { background: color-mix(in srgb, var(--c) 26%, transparent); }
+  .nc.off { opacity: .38; border-style: dashed; }
+  .nc.sel { box-shadow: 0 0 0 1.5px #fff, 0 0 12px color-mix(in srgb, var(--c) 70%, transparent); }
+  .nc.join { opacity: .55; }
+  .ar { display: inline-flex; flex-direction: column; align-items: center; color: var(--c); font-size: 11px; padding: 0 3px; line-height: 1.1; }
+  .ar::after { content: '⟶'; font-size: 13px; opacity: .8; }
+  .ar small { font-size: 9px; opacity: .75; }
+  .dEnd { opacity: .45; font-size: 11px; margin-left: 4px; }
+  #decayBody.tree { flex: 0 0 auto; overflow: hidden; padding: 0 0 4px; touch-action: none; user-select: none; -webkit-user-select: none;
+                   -webkit-mask-image: linear-gradient(90deg, transparent, #000 16px, #000 calc(100% - 36px), transparent); mask-image: linear-gradient(90deg, transparent, #000 16px, #000 calc(100% - 36px), transparent); }
+  #decayCv { position: static; inset: auto; display: block; cursor: pointer; }
   #err { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; font-size: 15px; opacity: .8; }
   /* narrow phones: tighter type, nothing runs off the edge */
   @media (max-width: 560px) {
@@ -334,7 +365,10 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     #treeTip { white-space: normal; width: max-content; max-width: 78vw; }
     #treeKey { white-space: normal; line-height: 1.7; padding-bottom: 6px; }
     #treeKey i { margin-left: .6em; }
-    body.treeOn #info { bottom: calc(102px + 44vh); }
+    #decay { width: calc(100vw - 16px); bottom: 92px; max-height: 40vh; }
+    body.treeOn #decay { bottom: 132px; }
+    #decayHead { gap: 8px; letter-spacing: .08em; }
+    .nc { font-size: 13px; padding: 3px 6px 2px; }
   }
 </style>
 </head>
@@ -365,6 +399,10 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   <div id="treeHead"><b id="treeTitle">CHAIN</b><i id="treePrev">‹</i><span id="treeIdx"></span><i id="treeNext">›</i><span id="treeStat"></span><i id="treeMin">▾</i></div>
   <div id="treeBody"><canvas id="treeCv"></canvas><div id="treeTip"></div></div>
   <div id="treeKey"><i style="color:#ff7a66">●</i>²³⁵U<i style="color:#a98bff">●</i>²³⁹Pu<i style="color:#ffb455">┄</i>delayed&nbsp;n<i>│</i>lost&nbsp;n<i style="color:#43c9b8">●</i>²³⁸U<i style="color:#72e27e">●</i>¹⁰B<i style="color:#b4bedf">●</i>Cd<i style="color:#d6a2f2">●</i>poison<i style="color:#8aa0c8">·</i>escaped</div>
+</div>
+<div id="decay" class="off">
+  <div id="decayHead"><b>DECAY</b><span class="nm" id="decayName"></span><span class="dim" id="decayStat"></span><i id="decayX">✕</i></div>
+  <div id="decayBody"></div>
 </div>
 <div id="chartBtn" class="off"></div>
 <div id="viewBtn" class="ibtn off" title="reset view (R)"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.5"/><path d="M12 2.5v4M12 17.5v4M2.5 12h4M17.5 12h4"/></svg></div>
@@ -2621,7 +2659,7 @@ function openChart() {
   let f = 0;
   for (const k of discovered.keys()) if (REACH.has(k)) f++;
   $('vFound').innerHTML = `${f}<small style="font-size:12px;opacity:.5"> / ${REACH.size}</small>`;
-  setInfo('');
+  setInfo(''); chartSelect(-1);
   if (state === ST_OVER) treeShow(); else treeHide();
 }
 function closeChart() {
@@ -2629,7 +2667,7 @@ function closeChart() {
   for (const id of ['chartHud', 'legend', 'overLine']) $(id).classList.add('off');
   $('chartBtn').classList.add('off'); $('viewBtn').classList.add('off');
   for (const l of chartLabels) l.el.style.display = 'none';
-  setInfo(''); treeHide();
+  setInfo(''); treeHide(); chartSelect(-1);
 }
 function panChart(dx, dy) {
   const k = chartCam.dist * 0.0016, cy = Math.cos(chartCam.yaw), sy = Math.sin(chartCam.yaw);
@@ -2706,18 +2744,46 @@ function buildChart(now) {
     const rs = rowSpan.get(m);
     if (rs) streak(chX(rs[0]) - 0.6, 0.01, chZ(m), chX(rs[1]) + 0.6, 0.01, chZ(m), 0.018, lane, 0.6, 0.35);
   }
-  // the looked-up nuclide: a ring, and its most likely decay path toward stability
+  // the selected nuclide: a gold ring and its whole decay chain, branches thinner
+  const sc = CHART_BY_KEY.get(selKey);
+  if (sc && selModel) {
+    for (let i = 0; i < 48; i++) {
+      const t0 = i / 48 * TAU, t1 = (i + 1) / 48 * TAU, r = 0.48;
+      streak(sc.x + r * Math.cos(t0), 0.03, sc.z + r * Math.sin(t0), sc.x + r * Math.cos(t1), 0.03, sc.z + r * Math.sin(t1), 0.024, COL.gamma, 0.95, 2);
+    }
+    const seg = (ka, kb, w, k) => { const a = CHART_BY_KEY.get(ka), b = CHART_BY_KEY.get(kb); if (a && b) streak(a.x, 0.2, a.z, b.x, 0.2, b.z, w, COL.gamma, 0.9, k); };
+    const M = selModel.main;
+    for (let i = 0; i + 1 < M.length; i++) seg(M[i], M[i + 1], 0.034, 1.4);
+    for (const b of selModel.side) { seg(b.from, b.path[0], 0.018, 0.8); for (let i = 0; i + 1 < b.path.length; i++) seg(b.path[i], b.path[i + 1], 0.018, 0.8); }
+    for (const k of M) { const c = CHART_BY_KEY.get(k); if (c) ball(c.x, 0.2, c.z, 0.07, COL.gamma, 0.9, 1, 1.6); }
+    const W = decayWalk();
+    if (W) {                                       // the light the tree's rails show too, on its chosen way
+      const fade = 1 - W.rest;
+      for (let j = 0; j <= W.i; j++) {
+        const a = CHART_BY_KEY.get(W.path[j].k), b = CHART_BY_KEY.get(W.path[j + 1].k), e = j < W.i ? 1 : W.f;
+        streak(a.x, 0.2, a.z, lerp(a.x, b.x, e), 0.2, lerp(a.z, b.z, e), 0.05, COL.gamma, fade, 2.4);
+      }
+      const a = CHART_BY_KEY.get(W.path[W.i].k), b = CHART_BY_KEY.get(W.path[W.i + 1].k);
+      ball(lerp(a.x, b.x, W.f), 0.2, lerp(a.z, b.z, W.f), 0.1 + 0.06 * W.rest, COL.gamma, fade, 1, 3.5);
+    } else if (M.length > 1) {
+      const L = M.length - 1, u = (now * 1.2) % L, i = Math.floor(u), f = u - i;
+      const a = CHART_BY_KEY.get(M[i]), b = CHART_BY_KEY.get(M[i + 1]);
+      ball(lerp(a.x, b.x, f), 0.2, lerp(a.z, b.z, f), 0.09, COL.gamma, 1, 1, 3.5);
+    }
+    if (!$('decay').classList.contains('off')) decayRender();      // keep the tree's light in step
+  }
+  // the looked-up nuclide: a ring, and (with nothing selected) its most likely decay path toward stability
   const hc = CHART_BY_KEY.get(hoverKey);
   if (hc) {
     for (let i = 0; i < 40; i++) {             // a thin white ring around the looked-up tile
       const t0 = i / 40 * TAU, t1 = (i + 1) / 40 * TAU, r = 0.42;
       streak(hc.x + r * Math.cos(t0), 0.03, hc.z + r * Math.sin(t0), hc.x + r * Math.cos(t1), 0.03, hc.z + r * Math.sin(t1), 0.018, COL.white, 0.9, 1.6);
     }
-    for (let i = 0; i + 1 < hoverPath.length; i++) {
+    if (!sc) for (let i = 0; i + 1 < hoverPath.length; i++) {
       const a = CHART_BY_KEY.get(hoverPath[i]), b = CHART_BY_KEY.get(hoverPath[i + 1]);
       streak(a.x, 0.2, a.z, b.x, 0.2, b.z, 0.03, COL.gamma, 0.9, 1.3);
     }
-    if (hoverPath.length > 1) {
+    if (!sc && hoverPath.length > 1) {
       const L = hoverPath.length - 1, u = (now * 1.4) % L, i = Math.floor(u), f = u - i;
       const a = CHART_BY_KEY.get(hoverPath[i]), b = CHART_BY_KEY.get(hoverPath[i + 1]);
       ball(lerp(a.x, b.x, f), 0.2, lerp(a.z, b.z, f), 0.08, COL.gamma, 1, 1, 3.5);
@@ -2754,6 +2820,402 @@ function infoHTML(c) {
   const g = gammaTop(c.Z, c.A, 0);
   return [head, hl, modes, g ? `γ ${Math.round(g)} keV` : '', `<span class="dim">×${cnt}</span>`,
           state === ST_OVER && runNew.has(c.key) ? '<span class="new">NEW</span>' : ''].filter(Boolean).join(' ');
+}
+// ---- the selected nuclide's decay chain -------------------------------------------------
+// main: the most likely path to stability (as chainFrom); side: every other branch of 1 % or more
+// (or of unknown size) leaving a nuclide on it, followed until it rejoins the main path or ends.
+let selKey = -1, selModel = null;
+function decayModel(key) {
+  const main = chainFrom(key), onMain = new Set(main), side = [];
+  for (const k of main) {
+    const e = DECAY.get(k);
+    if (!e || e.hl === 'S') continue;
+    const pm = primaryMode(e);
+    for (const m of e.modes) {
+      if (m === pm || side.length >= 10) continue;
+      const eff = MODE[m.mode], r = Number(m.ratio);
+      if (!eff || (!eff[0] && !eff[1]) || (m.ratio !== '' && Number.isFinite(r) && r < 1)) continue;
+      const d = k + eff[0] * 1000 + eff[1];
+      if (!DECAY.has(d)) continue;
+      const path = [d];
+      for (let i = 0; i < 14 && !onMain.has(path[path.length - 1]); i++) {
+        const c = chainFrom(path[path.length - 1]);
+        if (c.length < 2) break;
+        path.push(c[1]);
+      }
+      side.push({ from: k, mode: m, path });
+    }
+  }
+  return { main, side };
+}
+function modeCss(mode) {
+  if (!mode) return '#f2f6ff';
+  if (mode === 'SF') return '#73e68c';
+  const eff = MODE[mode];
+  if (!eff) return '#8c94ad';
+  if (mode.includes('A')) return '#ff9a52';
+  if (eff[0] > 0) return '#4fc3ff';
+  if (eff[0] < 0) return '#ff6bc7';
+  return '#ffd56b';
+}
+function nucChip(k, cls = '') {
+  const c = CHART_BY_KEY.get(k), e = DECAY.get(k), found = discovered.has(k);
+  if (!c) return '';
+  const hl = !found ? '?' : c.stable ? 'stable' : fmtHL(e.hl) || '?';
+  const col = c.stable ? '' : primaryMode(e)?.mode;
+  return `<span class="nc${found ? '' : ' off'}${k === selKey ? ' sel' : ''}${cls ? ' ' + cls : ''}" data-k="${k}" style="--c:${modeCss(col)}"><span>${isoHTML(c.A, c.Z)}</span><small>${hl}</small></span>`;
+}
+function modeArrow(m) {
+  const r = Number(m.ratio), pct = Number.isFinite(r) && r < 99.95 ? fmtPct(m.ratio) : '';
+  return `<span class="ar" style="--c:${modeCss(m.mode)}">${modeLabel(m.mode)}${pct ? `<small>${pct}</small>` : ''}</span>`;
+}
+// a run of nuclides joined by the arrows of their main decay modes
+function chainHTML(keys, lastCls = '') {
+  let h = '';
+  keys.forEach((k, i) => {
+    if (i) { const e = DECAY.get(keys[i - 1]); h += modeArrow(primaryMode(e)); }
+    h += nucChip(k, i === keys.length - 1 ? lastCls : '');
+  });
+  return h;
+}
+function chartSelect(k, keepTrail = false) {
+  if (k >= 0 && !CHART_BY_KEY.has(k)) k = -1;
+  if (!keepTrail) { decayTrail = []; cancelAnimationFrame(decayAnim); DEC.sx = DEC.sy = 0; }
+  selKey = k;
+  const el = $('decay');
+  if (k < 0) { selModel = null; el.classList.add('off'); placeInfo(); return; }
+  if (!$('tree').classList.contains('off') && !$('tree').classList.contains('min')) { $('tree').classList.add('min'); $('treeMin').textContent = '▴'; }
+  selModel = decayModel(k); setInfo('');
+  const c = CHART_BY_KEY.get(k), M = selModel.main, end = CHART_BY_KEY.get(M[M.length - 1]);
+  $('decayName').innerHTML = isoHTML(c.A, c.Z);
+  const steps = M.length - 1;
+  $('decayStat').innerHTML = c.stable ? `Z ${c.Z} · N ${c.N} · stable`
+    : `Z ${c.Z} · N ${c.N} · ${steps ? `${steps} step${steps > 1 ? 's' : ''} → ${isoHTML(end.A, end.Z)}${end.stable ? '' : ' …'}` : 'next nuclide not in the data'}`;
+  let h = `<div class="dRow">${chainHTML(M)}${!end.stable && steps ? '<span class="dEnd">…</span>' : ''}</div>`;
+  for (const b of selModel.side) {
+    const from = CHART_BY_KEY.get(b.from), joins = M.includes(b.path[b.path.length - 1]);
+    h += `<div class="dRow br"><span class="lbl">↳ ${isoHTML(from.A, from.Z)}</span>${modeArrow(b.mode)}${chainHTML(b.path, joins ? 'join' : '')}${joins ? '<span class="dEnd">rejoins</span>' : ''}</div>`;
+  }
+  if (DECAY_TREE) decayTreeDraw(); else { $('decayBody').classList.remove('tree'); $('decayBody').innerHTML = h; }
+  el.classList.remove('off');
+  placeInfo();
+}
+// the chain as a family tree centred on the selected nuclide, in the hand of the CHAIN tree: every parent
+// that feeds it fans out to the left, every daughter it can become fans out to the right. Swipe (or tap)
+// to move along it; the tree re-centres on the new nuclide.
+let DECAY_TREE = true, decayHit = [], decayLay = null, decayTrail = [], decayAnim = 0, decayDrag = null;
+const DEC = { sx: 0, sy: 0 };
+let PARENTS = null;
+function parentsOf(k) {
+  if (!PARENTS) {
+    PARENTS = new Map();
+    for (const [key, e] of DECAY) {
+      if (!e || e.hl === 'S' || !e.modes || !CHART_BY_KEY.has(key)) continue;
+      const pm = primaryMode(e);
+      for (const m of e.modes) {
+        const eff = MODE[m.mode];
+        if (!eff || (!eff[0] && !eff[1])) continue;
+        const d = key + eff[0] * 1000 + eff[1], r = Number(m.ratio);
+        if (!CHART_BY_KEY.has(d)) continue;
+        if (!PARENTS.has(d)) PARENTS.set(d, []);
+        PARENTS.get(d).push({ k: key, m, prim: m === pm, r: m.ratio !== '' && Number.isFinite(r) ? r : 100 });
+      }
+    }
+  }
+  // the parents you have seen first, then those that decay here as their main way, then by branching ratio
+  return (PARENTS.get(k) || []).slice().sort((a, b) => (discovered.has(b.k) - discovered.has(a.k)) || (b.prim - a.prim) || (b.r - a.r));
+}
+function kidsOf(k) {
+  const e = DECAY.get(k);
+  if (!e || e.hl === 'S' || !e.modes) return [];
+  const pm = primaryMode(e), out = [];
+  for (const m of e.modes) {
+    const eff = MODE[m.mode], r = Number(m.ratio);
+    if (!eff || (!eff[0] && !eff[1])) continue;
+    if (m !== pm && m.ratio !== '' && Number.isFinite(r) && r < 1) continue;
+    const d = k + eff[0] * 1000 + eff[1];
+    if (CHART_BY_KEY.has(d)) out.push({ k: d, m, prim: m === pm });
+  }
+  return out.sort((a, b) => b.prim - a.prim);
+}
+function decayLayout(k) {
+  const narrow = innerWidth < 560, AD = narrow ? 2 : 3, DD = narrow ? 9 : 14, colW = narrow ? 56 : 82;
+  const LR = narrow ? 6 : 8, LL = narrow ? 5 : 6;
+  const nodes = [], center = { k, g: 0, m: null, kids: [], pars: [], main: true, side: 'C' };
+  nodes.push(center);
+  let extraR = 0, extraL = 0;
+  const desc = (nd) => {
+    if (nd.g >= DD) { nd.cut = kidsOf(nd.k).length > 0; return; }
+    kidsOf(nd.k).forEach((c, i) => {
+      if (i > 0) { if (extraR >= LR - 1) { nd.cut = true; return; } extraR++; }
+      const kid = { k: c.k, g: nd.g + 1, m: c.m, par: nd, kids: [], main: nd.main && i === 0, side: 'R' };
+      nodes.push(kid); nd.kids.push(kid); desc(kid);
+    });
+  };
+  desc(center);
+  const anc = (nd) => {
+    const ps = parentsOf(nd.k);
+    if (-nd.g >= AD) { nd.cutL = ps.length > 0; return; }
+    const want = nd.main ? decayTrail[decayTrail.length - 1 + nd.g] : -1;
+    const at = ps.findIndex((p) => p.k === want);
+    if (at > 0) ps.unshift(ps.splice(at, 1)[0]);
+    ps.slice(0, 3).forEach((p, i) => {
+      if (i > 0) { if (extraL >= LL - 1) { nd.cutL = true; return; } extraL++; }
+      const pn = { k: p.k, g: nd.g - 1, m: p.m, child: nd, kids: [], pars: [], main: nd.main && i === 0, side: 'L' };
+      nodes.push(pn); nd.pars.push(pn); anc(pn);
+    });
+    if (ps.length > 3) nd.cutL = true;
+  };
+  anc(center);
+  // leaves on rows; each parent sits between its first and last child (and mirrored on the left)
+  let row = 0;
+  const placeR = (nd) => { if (!nd.kids.length) nd.y = row++; else { nd.kids.forEach(placeR); nd.y = (nd.kids[0].y + nd.kids[nd.kids.length - 1].y) / 2; } };
+  placeR(center);
+  if (center.pars.length) {
+    let rowL = 0;
+    const placeL = (nd) => { if (!nd.pars.length) nd.yl = rowL++; else { nd.pars.forEach(placeL); nd.yl = (nd.pars[0].yl + nd.pars[nd.pars.length - 1].yl) / 2; } };
+    center.pars.forEach(placeL);
+    const mid = (center.pars[0].yl + center.pars[center.pars.length - 1].yl) / 2, off = center.y - mid;
+    for (const nd of nodes) if (nd.side === 'L') nd.y = nd.yl + off;
+  }
+  const y0 = Math.min(...nodes.map((n) => n.y));
+  for (const nd of nodes) nd.y -= y0;
+  const rows = Math.max(...nodes.map((n) => n.y)) + 1;
+  const rowH = rows <= 2 ? 34 : rows <= 4 ? 30 : rows <= 6 ? 25 : 21;
+  return { nodes, center, AD, colW, rowH, rows, cx: 26 + AD * colW, padT: 22 };
+}
+function decayTreeDraw() {
+  const body = $('decayBody');
+  if (!body.classList.contains('tree')) { body.classList.add('tree'); body.innerHTML = '<canvas id="decayCv"></canvas>'; }
+  decayLay = decayLayout(selKey);
+  decayRender();
+}
+function decayRender() {
+  const L = decayLay, body = $('decayBody'), cv = $('decayCv');
+  if (!L || !cv) return;
+  const dpr = Math.min(2, devicePixelRatio || 1), { colW, rowH, cx, padT } = L;
+  const W = body.clientWidth, H = padT + (L.rows - 1) * rowH + 44;
+  if (cv.style.height !== H + 'px' || cv.style.width !== W + 'px') {
+    cv.style.width = W + 'px'; cv.style.height = H + 'px'; cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+  }
+  const g = cv.getContext('2d');
+  g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+  const FONT = 'system-ui, -apple-system, sans-serif', BG = 'rgba(7,10,24,.95)';
+  const X = (nd) => cx + nd.g * colW + DEC.sx, Y = (nd) => padT + nd.y * rowH + DEC.sy;
+  const txt = (t, x, y, font, fill, align = 'center') => {
+    g.font = font; g.textAlign = align; g.lineJoin = 'round';
+    g.strokeStyle = BG; g.lineWidth = 3; g.strokeText(t, x, y); g.fillStyle = fill; g.fillText(t, x, y);
+  };
+  const pct = (m) => { const r = Number(m.ratio); return m.ratio !== '' && Number.isFinite(r) && r < 99.95 ? ' ' + fmtPct(m.ratio) : ''; };
+  // generation guides
+  const coarse = matchMedia('(pointer: coarse)').matches;
+  for (let k = -L.AD - 1; ; k++) {
+    const x = cx + k * colW + DEC.sx;
+    if (x > W + colW) break;
+    if (x < -colW) continue;
+    g.strokeStyle = k ? 'rgba(150,180,255,.07)' : 'rgba(255,213,107,.12)'; g.lineWidth = 1;
+    g.beginPath(); g.moveTo(x, 6); g.lineTo(x, H - 18); g.stroke();
+    g.font = `9px ${FONT}`; g.textAlign = 'center'; g.fillStyle = k ? 'rgba(200,215,255,.4)' : 'rgba(255,213,107,.7)';
+    g.fillText(k ? (k > 0 ? `+${k}` : `−${-k}`) : coarse ? '‹ swipe ›' : '0', x, H - 5);
+  }
+  // edges: thin S-curves in the colour of the decay, the main line brighter
+  const edges = [];
+  for (const nd of L.nodes) {
+    if (nd.side === 'R') edges.push([nd.par, nd, nd.m, nd.main]);
+    else if (nd.side === 'L') edges.push([nd, nd.child, nd.m, nd.main]);
+  }
+  for (const pass of [0, 1]) for (const [a, b, m, main] of edges) {
+    if (+main !== pass) continue;
+    const xa = X(a), ya = Y(a), xb = X(b), yb = Y(b), h = (xb - xa) * 0.5;
+    g.strokeStyle = modeCss(m.mode); g.globalAlpha = main ? 0.85 : 0.4; g.lineWidth = main ? 1.5 : 1;
+    g.beginPath(); g.moveTo(xa, ya); g.bezierCurveTo(xa + h, ya, xb - h, yb, xb, yb); g.stroke(); g.globalAlpha = 1;
+  }
+  // fans of faint ticks where the tree goes on beyond what is drawn
+  const fan = (x, y, dir) => {
+    for (let i = 0; i < 3; i++) {
+      const a = (-0.6 + 0.6 * i) + (dir < 0 ? Math.PI : 0);
+      g.strokeStyle = 'rgba(150,180,230,.3)'; g.lineWidth = 0.8;
+      g.beginPath(); g.moveTo(x + Math.cos(a) * 6, y + Math.sin(a) * 6); g.lineTo(x + Math.cos(a) * 15, y + Math.sin(a) * 15); g.stroke();
+    }
+  };
+  for (const nd of L.nodes) { if (nd.cut) fan(X(nd), Y(nd), 1); if (nd.cutL) fan(X(nd), Y(nd), -1); }
+  // mode labels: along the main line, and the share of every side branch
+  for (const [a, b, m, main] of edges) {
+    const p = pct(m);
+    if (!main && (!p || b.side !== 'R')) continue;
+    // a side branch is labelled near where it leaves, clear of the beads it runs into
+    const f = main ? 0.5 : 0.62, xm = lerp(X(a), X(b), f), ym = main ? Math.min(Y(a), Y(b)) - 6 : lerp(Y(a), Y(b), 0.85) - 5;
+    txt(modeLabel(m.mode) + p, xm, ym, `${main ? 10 : 9}px ${FONT}`, modeCss(m.mode));
+  }
+  // the walking light: rails already travelled glow gold, a pulse rides the current one
+  const WK = decayWalk();
+  let pulse = null;
+  if (WK) {
+    const bez = (a, b, t) => {
+      const xa = X(a), ya = Y(a), xb = X(b), yb = Y(b), h = (xb - xa) * 0.5, s = 1 - t;
+      return [s * s * s * xa + 3 * s * s * t * (xa + h) + 3 * s * t * t * (xb - h) + t * t * t * xb, s * s * s * ya + 3 * s * s * t * ya + 3 * s * t * t * yb + t * t * t * yb];
+    };
+    const fade = 1 - WK.rest;
+    g.strokeStyle = '#ffd56b'; g.lineWidth = 2; g.lineCap = 'round';
+    for (let j = 0; j <= WK.i; j++) {
+      const a = WK.path[j], b = WK.path[j + 1], end = j < WK.i ? 1 : WK.f;
+      g.globalAlpha = 0.75 * fade; g.beginPath();
+      for (let q = 0; q <= 16; q++) { const [x, y] = bez(a, b, end * q / 16); q ? g.lineTo(x, y) : g.moveTo(x, y); }
+      g.stroke();
+    }
+    g.globalAlpha = 1; g.lineCap = 'butt';
+    pulse = [...bez(WK.path[WK.i], WK.path[WK.i + 1], WK.f), fade];
+  }
+  // beads
+  decayHit = [];
+  for (const nd of L.nodes) {
+    const x = X(nd), y = Y(nd), c = CHART_BY_KEY.get(nd.k), e = DECAY.get(nd.k), found = discovered.has(nd.k);
+    const col = c.stable ? '#f2f6ff' : modeCss(primaryMode(e)?.mode), ctr = nd === L.center;
+    if (ctr) {
+      g.fillStyle = 'rgba(255,215,110,.22)'; g.beginPath(); g.arc(x, y, 13, 0, TAU); g.fill();
+      g.strokeStyle = '#ffd56b'; g.lineWidth = 1.3; g.beginPath(); g.arc(x, y, 9, 0, TAU); g.stroke();
+    }
+    const rN = ctr ? 5 : 3.8;
+    if (found) {
+      g.globalAlpha = 0.22; g.fillStyle = col; g.beginPath(); g.arc(x, y, rN * 2, 0, TAU); g.fill(); g.globalAlpha = 1;
+      g.fillStyle = col; g.beginPath(); g.arc(x, y, rN, 0, TAU); g.fill();
+    } else {
+      g.fillStyle = '#0a0e1e'; g.beginPath(); g.arc(x, y, rN, 0, TAU); g.fill();
+      g.strokeStyle = col; g.globalAlpha = 0.6; g.lineWidth = 1; g.beginPath(); g.arc(x, y, rN, 0, TAU); g.stroke(); g.globalAlpha = 1;
+    }
+    const a = found ? 1 : 0.45;
+    txt(isoTxt(c.A, c.Z), x, y + (ctr ? 21 : 14), `${ctr ? 12 : 10}px ${FONT}`, `rgba(225,235,255,${(ctr ? 0.95 : 0.75) * a})`);
+    if (ctr) txt(!found ? '?' : c.stable ? 'stable' : fmtHL(e.hl) || '?', x, y + 32, `9px ${FONT}`, 'rgba(200,215,245,.6)');
+    decayHit.push([x, y, nd]);
+  }
+  if (pulse) {
+    const [x, y, a] = pulse, gr = g.createRadialGradient(x, y, 0, x, y, 12);
+    gr.addColorStop(0, `rgba(255,248,220,${a})`); gr.addColorStop(0.3, `rgba(255,213,107,${0.7 * a})`); gr.addColorStop(1, 'rgba(255,213,107,0)');
+    g.fillStyle = gr; g.beginPath(); g.arc(x, y, 12, 0, TAU); g.fill();
+  }
+}
+// one decay at a time, a light walks from the chosen nuclide down the tree: at each branch it picks a
+// daughter by the branching ratios, so the chart and the tree's rails show the same journey
+const WALK = { path: null, t0: 0, lay: null }, WALK_RATE = 1.2, WALK_REST = 0.9;
+function decayWalk() {
+  const L = decayLay;
+  if (!L || L.center.k !== selKey || !L.center.kids.length) return null;
+  const t = performance.now() / 1000;
+  if (WALK.lay !== L || (t - WALK.t0) * WALK_RATE > WALK.path.length - 1 + WALK_REST) {
+    const path = [L.center];
+    for (let nd = L.center; nd.kids.length;) {
+      const w = nd.kids.map((q) => { const r = Number(q.m.ratio); return q.m.ratio !== '' && Number.isFinite(r) && r > 0 ? r : 100 / nd.kids.length; });
+      let u = rnd() * w.reduce((a, b) => a + b, 0), i = 0;
+      while (i < w.length - 1 && (u -= w[i]) > 0) i++;
+      nd = nd.kids[i]; path.push(nd);
+    }
+    WALK.path = path; WALK.t0 = t + (WALK.lay === L ? 0 : 0.2); WALK.lay = L;
+  }
+  const n = WALK.path.length - 1, u = Math.max(0, (t - WALK.t0) * WALK_RATE);
+  const i = Math.min(Math.floor(u), n - 1), f = u >= n ? 1 : u - i;
+  return { path: WALK.path, i, f, rest: u >= n ? Math.min(1, (u - n) / WALK_REST) : 0 };
+}
+// move the tree's centre to a node of it: the way back is remembered, the tree glides into place
+function decayFocus(nd, dragX = 0) {
+  const L = decayLay;
+  if (!L || !nd || nd === L.center) { decayTween(DEC.sx, DEC.sy); return; }
+  if (nd.side === 'R') {
+    const up = [];
+    for (let q = nd.par; q && q !== L.center; q = q.par) up.unshift(q.k);
+    decayTrail = decayTrail.concat([L.center.k], up);
+  } else decayTrail = nd.main ? decayTrail.slice(0, Math.max(0, decayTrail.length + nd.g)) : [];
+  if (decayTrail.length > 40) decayTrail = decayTrail.slice(-40);
+  const fromX = nd.g * L.colW + dragX, fromY = L.padT + nd.y * L.rowH;
+  chartSelect(nd.k, true);
+  const N = decayLay;
+  decayTween(fromX, fromY - (N.padT + N.center.y * N.rowH));
+  // the chart below glides along to the new nuclide
+  const c = CHART_BY_KEY.get(nd.k), t0 = chartCam.t.slice(), t1 = [chX(c.N), 0, chZ(c.Z)], s0 = performance.now();
+  const glide = (t) => { const u = Math.min(1, (t - s0) / 450), e = 1 - (1 - u) ** 3; chartCam.t = [lerp(t0[0], t1[0], e), 0, lerp(t0[2], t1[2], e)]; clampChart(); if (u < 1 && chartOn) requestAnimationFrame(glide); };
+  requestAnimationFrame(glide);
+}
+function decayTween(sx, sy) {
+  cancelAnimationFrame(decayAnim);
+  const t0 = performance.now();
+  const f = (t) => {
+    const u = Math.min(1, (t - t0) / 300), e = 1 - (1 - u) ** 3;
+    DEC.sx = sx * (1 - e); DEC.sy = sy * (1 - e); decayRender();
+    if (u < 1) decayAnim = requestAnimationFrame(f);
+  };
+  decayAnim = requestAnimationFrame(f);
+}
+// n generations along the main line: forward (n > 0) to the daughters, back (n < 0) to the parents
+function decayStep(n, dragX = 0) {
+  const L = decayLay;
+  if (!L) return;
+  let nd = L.center;
+  for (let i = 0; i < Math.abs(n); i++) { const q = n > 0 ? nd.kids[0] : nd.pars[0]; if (!q) break; nd = q; }
+  decayFocus(nd, dragX);
+}
+// keep the one-line nuclide info above whatever panel is open at the bottom
+function placeInfo() {
+  const info = $('info');
+  let top = innerHeight;
+  for (const id of ['tree', 'decay']) { const el = $(id); if (!el.classList.contains('off')) top = Math.min(top, el.getBoundingClientRect().top); }
+  info.style.bottom = top < innerHeight ? `${Math.round(innerHeight - top + 10)}px` : '';
+}
+{
+  const body = document.getElementById('decayBody');
+  const nearest = (e) => {
+    const cv = document.getElementById('decayCv'); if (!cv) return null;
+    const r = cv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+    let best = null, bd = 22 * 22;
+    for (const [hx, hy, nd] of decayHit) { const d = (hx - x) ** 2 + (hy + 4 - y) ** 2 * 0.7; if (d < bd) { bd = d; best = nd; } }
+    return best;
+  };
+  body.addEventListener('click', (e) => { const n = e.target.closest('.nc'); if (n) chartSelect(+n.dataset.k); });
+  // swipe the tree: left to the daughters, right to the parents; a tap re-centres on that nuclide
+  body.addEventListener('pointerdown', (e) => {
+    if (e.target.id !== 'decayCv' || !decayLay) return;
+    cancelAnimationFrame(decayAnim);
+    decayDrag = { id: e.pointerId, x: e.clientX, y: e.clientY, sx: DEC.sx, sy: DEC.sy, moved: false };
+    e.target.setPointerCapture(e.pointerId);
+  });
+  body.addEventListener('pointermove', (e) => {
+    const d = decayDrag;
+    if (d && d.id === e.pointerId) {
+      const dx = e.clientX - d.x;
+      if (!d.moved && Math.abs(dx) > 6) d.moved = true;
+      if (d.moved) {
+        const L = decayLay, stop = dx < 0 ? !L.center.kids.length : !L.center.pars.length;
+        DEC.sx = d.sx + (stop ? dx * 0.3 : dx); DEC.sy = d.sy * 0.9; decayRender();
+      }
+      return;
+    }
+    if (e.pointerType !== 'mouse') return;
+    const nd = nearest(e); if (!nd) return;
+    const c = CHART_BY_KEY.get(nd.k); hoverKey = nd.k; hoverPath = []; setInfo(infoHTML(c));
+  });
+  const release = (e) => {
+    const d = decayDrag;
+    if (!d || d.id !== e.pointerId) return;
+    decayDrag = null;
+    if (e.type === 'pointercancel') { decayTween(DEC.sx, DEC.sy); return; }
+    if (!d.moved) { const nd = nearest(e); if (nd) decayFocus(nd); else decayTween(DEC.sx, DEC.sy); return; }
+    const dx = DEC.sx, colW = decayLay.colW;
+    let n = Math.round(-dx / colW);
+    if (!n && Math.abs(dx) > colW * 0.25) n = dx < 0 ? 1 : -1;
+    if (n) decayStep(n, dx); else decayTween(DEC.sx, DEC.sy);
+  };
+  body.addEventListener('pointerup', release);
+  body.addEventListener('pointercancel', release);
+  body.addEventListener('pointerover', (e) => {
+    const n = e.target.closest('.nc'); if (!n || e.pointerType !== 'mouse') return;
+    const c = CHART_BY_KEY.get(+n.dataset.k); hoverKey = c.key; hoverPath = []; setInfo(infoHTML(c));
+  });
+  document.getElementById('decayX').addEventListener('click', () => chartSelect(-1));
+  let wheelAcc = 0;
+  document.getElementById('decay').addEventListener('wheel', (e) => {
+    e.stopPropagation(); e.preventDefault();
+    wheelAcc += Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+    if (Math.abs(wheelAcc) > 60 && decayLay) { decayStep(wheelAcc > 0 ? 1 : -1); wheelAcc = 0; }
+  }, { passive: false });
+  addEventListener('resize', () => { if (chartOn) placeInfo(); if (selKey >= 0 && DECAY_TREE) decayTreeDraw(); });
 }
 function hoverAt(px, py) {
   let best = null, bd = 16 * 16;
@@ -3395,6 +3857,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyM') { log(SND.toggle() ? 'SOUND ON' : 'SOUND OFF', false, 1.2); syncSndBtn(); return; }
   if (chartOn) {
     if (e.code === 'Space' || e.code === 'Enter') chartPrimary();
+    else if (e.code === 'Escape' && selKey >= 0) chartSelect(-1);
     else if (e.code === 'Escape' || e.code === 'KeyC') goTitle();
     else if (e.code === 'KeyR') resetChartCam();
     return;
@@ -3448,10 +3911,10 @@ function treeShow() {
   fams.sort((a, b) => b.nf - a.nf || b.depth - a.depth || a.t0 - b.t0);
   Object.assign(TREE, { fams, kids, i: 0, hover: -1 });
   document.body.classList.add('treeOn');
-  $('tree').classList.remove('off');
-  treeSelect(0);
+  $('tree').classList.remove('off'); $('tree').classList.add('min'); $('treeMin').textContent = '▴';   // closed until asked for
+  treeSelect(0); placeInfo();
 }
-function treeHide() { $('tree').classList.add('off'); document.body.classList.remove('treeOn'); $('treeTip').classList.remove('show'); }
+function treeHide() { $('tree').classList.add('off'); document.body.classList.remove('treeOn'); $('treeTip').classList.remove('show'); placeInfo(); }
 function treeSelect(i) {
   const n = TREE.fams.length;
   TREE.i = clamp(i, 0, Math.max(0, n - 1)); TREE.hover = -1; $('treeTip').classList.remove('show');
@@ -3605,7 +4068,13 @@ function treeTip(px, py) {
   cv.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') treeTip(-1e4, -1e4); });
   $('treePrev').addEventListener('click', () => treeSelect(TREE.i - 1));
   $('treeNext').addEventListener('click', () => treeSelect(TREE.i + 1));
-  const toggle = () => { $('tree').classList.toggle('min'); $('treeMin').textContent = $('tree').classList.contains('min') ? '▴' : '▾'; if (!$('tree').classList.contains('min')) treeDraw(); };
+  const toggle = () => {
+    $('tree').classList.toggle('min');
+    const open = !$('tree').classList.contains('min');
+    $('treeMin').textContent = open ? '▾' : '▴';
+    if (open) { chartSelect(-1); treeDraw(); }
+    placeInfo();
+  };
   $('treeMin').addEventListener('click', toggle); $('treeTitle').addEventListener('click', toggle);
   for (const id of ['tree']) $(id).addEventListener('wheel', (e) => e.stopPropagation());
   addEventListener('resize', () => { if (!$('tree').classList.contains('off')) treeSelect(TREE.i); });
@@ -3797,7 +4266,7 @@ const release = (e) => {
       zoomAt(G.anchor.x, G.anchor.y, 0.45); buzz(6); G.lastTap.t = -1e9;
     } else if (G.mode === 'pan' || G.mode === 'orbit') {
       if (quick && e.type === 'pointerup') {
-        hoverAt(e.clientX, e.clientY);
+        hoverAt(e.clientX, e.clientY); chartSelect(hoverKey === selKey ? -1 : hoverKey);   // tap a nuclide: its decay chain; again, or empty space: close
         if (e.pointerType === 'touch') { G.lastTap = { t: now, x: e.clientX, y: e.clientY }; buzz(4); }
       } else if (G.mode === 'pan' && now - G.lastMove < 80 && Math.hypot(G.vel[0], G.vel[1]) > 0.6) G.inertia = true;
     }
