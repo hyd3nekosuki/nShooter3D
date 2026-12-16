@@ -1170,7 +1170,7 @@ const MODE = {
   'B-4N': [1, -4], 'B-N': [1, -1], 'EC': [-1, 0], 'EC+B+': [-1, 0], 'EC2P': [-3, -2], 'ECA': [-3, -4],
   'ECP': [-2, -1], 'IT': [0, 0], 'P': [-1, -1], '2B+': [-2, 0], '2B-': [2, 0], '2EC': [-2, 0], '2P': [-2, -2],
   // modes met only among the light nuclides (Z < 19)
-  'N': [0, -1], '2N': [0, -2], 'B+2P': [-3, -2], 'B-P': [0, -1], 'B-5N': [1, -5], 'B-6N': [1, -6], 'B-7N': [1, -7],
+  'N': [0, -1], '2N': [0, -2], 'B+2P': [-3, -2], 'B-P': [0, -1], 'B-A': [-1, -4], 'B-5N': [1, -5], 'B-6N': [1, -6], 'B-7N': [1, -7],
 };
 function pickMode(modes) {
   const w = modes.map((m) => { const r = Number(m.ratio); return Number.isFinite(r) && r > 0 ? r : 1; });
@@ -2056,9 +2056,29 @@ function emitTernary(ev, x, y, z) {
   let d = randDir(); const k = dot3(d, ax);
   d = norm3([d[0] - k * ax[0], d[1] - k * ax[1], d[2] - k * ax[2]]);
   const E = clamp(8 + 2.2 * Z, 8, 28), v = 4.5 * Math.sqrt(E / 5) * Math.sqrt(4 / A);
-  if (A === 4) addPart({ k: 'alpha', x, y, z, vx: 0, vy: 0, vz: 0, d, v, s0: TET.map((t) => t.slice()), ax: randDir(), age: 0, life: 0.8 });
+  const e = DECAY.get(Z * 1000 + A);
+  if (e && e.hl !== 'S' && e.modes.length) lcpFrag(ev, Z, A, x, y, z, d, v);   // radioactive: it decays like a fragment
+  else if (A === 4) addPart({ k: 'alpha', x, y, z, vx: 0, vy: 0, vz: 0, d, v, s0: TET.map((t) => t.slice()), ax: randDir(), age: 0, life: 0.8 });
   else addPart({ k: 'ion', Z, A, x, y, z, vx: d[0] * v, vy: d[1] * v, vz: d[2] * v, ax: randDir(), age: 0, life: 0.9 });
   discover(Z, A, x, y, z);
+}
+// the third particle as a small fragment of its own: its decays, and any delayed neutron, belong to this fission
+function lcpFrag(ev, Z, A, x, y, z, d, v) {
+  const n = A, us = ballPoints(n), ideal = new Float32Array(n * 3), isP = new Uint8Array(n), R = NUC_R * Math.cbrt(A / 236);
+  for (let i = 0; i < Z; i++) isP[Math.floor(i * n / Z)] = 1;
+  const fax = d.slice(), sh = shapeOf(Z, A), flip = sh.b[1] < 0 ? -1 : 1;
+  deformPts(us, n, sh, ideal, fax, flip);
+  for (let j = 0; j < n * 3; j++) ideal[j] *= R;
+  const f = {
+    z: Z, a: A, x, y, zz: z, vx: d[0] * v, vy: d[1] * v, vz: d[2] * v + ev.vz, R, n, off0: ideal.slice(), ideal, isP,
+    gone: new Uint8Array(n), fl: new Float32Array(n), dir: fax.slice(),
+    spinAx: randDir(), spinW: rand(6, 10), spinA: 0, rot: axisAngle([0, 1, 0], 0), off: ideal.slice(), age: 0, heat: 0.6,
+    prompt: [], gammas: [], gen: ev.gen, fid: ev.fid, timer: 0, mode: null, done: false, poison: false, fade: 1, observe: ev.observe,
+    us, fax, flip, prevIdeal: null, shT: 1,
+  };
+  armDecay(f, 0.5);
+  if (frags.length > 44) { const k = frags.findIndex((g) => !g.poison); frags.splice(k >= 0 ? k : 0, 1); }
+  frags.push(f);
 }
 function scission(ev) {
   SND.split(ev.x);
@@ -2184,6 +2204,13 @@ function decayStep(f) {
     if (j >= 0) { f.isP[j] = 1; f.fl[j] = 1; }
     emitBeta(f.x, f.y, f.zz, -1, betaQ(pz, pa, -1), pz + 1);
   } else if (mode.includes('A')) {                      // alpha: 2p2n leave together
+    if (mode !== 'A') {                                 // β-delayed: the beta (or capture) comes first
+      const minus = mode.startsWith('B-'), j = pickNucleon(f, !minus);
+      if (j >= 0) { f.isP[j] = minus ? 1 : 0; f.fl[j] = 1; }
+      if (minus) emitBeta(f.x, f.y, f.zz, -1, betaQ(pz, pa, -1), pz + 1);
+      else if (mode.startsWith('B+')) { emitBeta(f.x, f.y, f.zz, +1, betaQ(pz, pa, 1), pz - 1); pos = true; }
+      else emitNu(f.x, f.y, f.zz);
+    }
     const picked = [];
     for (const pr of [true, true, false, false]) { const j = pickNucleon(f, pr); if (j >= 0) { f.gone[j] = 1; picked.push(j); } }
     emitAlpha(f, picked, decayQ(pz, pa, 'A'));
@@ -3523,7 +3550,7 @@ function decayTween(sx, sy) {
   decayAnim = requestAnimationFrame(f);
 }
 // n generations along the main line: forward (n > 0) to the daughters, back (n < 0) to the parents
-function decayStep(n, dragX = 0) {
+function decayHop(n, dragX = 0) {
   const L = decayLay;
   if (!L) return;
   let nd = L.center;
@@ -3577,7 +3604,7 @@ function placeInfo() {
     const dx = DEC.sx, colW = decayLay.colW;
     let n = Math.round(-dx / colW);
     if (!n && Math.abs(dx) > colW * 0.25) n = dx < 0 ? 1 : -1;
-    if (n) decayStep(n, dx); else decayTween(DEC.sx, DEC.sy);
+    if (n) decayHop(n, dx); else decayTween(DEC.sx, DEC.sy);
   };
   body.addEventListener('pointerup', release);
   body.addEventListener('pointercancel', release);
@@ -3586,7 +3613,7 @@ function placeInfo() {
   document.getElementById('decay').addEventListener('wheel', (e) => {
     e.stopPropagation(); e.preventDefault();
     wheelAcc += Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
-    if (Math.abs(wheelAcc) > 60 && decayLay) { decayStep(wheelAcc > 0 ? 1 : -1); wheelAcc = 0; }
+    if (Math.abs(wheelAcc) > 60 && decayLay) { decayHop(wheelAcc > 0 ? 1 : -1); wheelAcc = 0; }
   }, { passive: false });
   addEventListener('resize', () => { if (chartOn) placeInfo(); if (selKey >= 0) decayTreeDraw(); });
 }
