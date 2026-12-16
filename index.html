@@ -329,21 +329,6 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   #decayHead i { font-style: normal; cursor: pointer; padding: 2px 9px; border-radius: 10px; opacity: .75; }
   #decayHead i:hover { background: rgba(120,160,255,.16); opacity: 1; }
   #decayBody { overflow-y: auto; padding: 4px 14px 10px; }
-  .dRow { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 2px; margin: 4px 0; }
-  .dRow.br { opacity: .8; font-size: 12px; padding-left: 4px; }
-  .dRow.br > .lbl { opacity: .55; margin-right: 6px; font-size: 12px; letter-spacing: 0; }
-  .nc { display: inline-flex; flex-direction: column; align-items: center; padding: 3px 8px 2px; border-radius: 7px; cursor: pointer;
-        border: 1px solid color-mix(in srgb, var(--c) 55%, transparent); background: color-mix(in srgb, var(--c) 12%, transparent);
-        font-size: 14px; line-height: 1.15; -webkit-tap-highlight-color: transparent; }
-  .nc small { font-size: 10px; opacity: .65; letter-spacing: .03em; }
-  .nc:hover { background: color-mix(in srgb, var(--c) 26%, transparent); }
-  .nc.off { opacity: .38; border-style: dashed; }
-  .nc.sel { box-shadow: 0 0 0 1.5px #fff, 0 0 12px color-mix(in srgb, var(--c) 70%, transparent); }
-  .nc.join { opacity: .55; }
-  .ar { display: inline-flex; flex-direction: column; align-items: center; color: var(--c); font-size: 11px; padding: 0 3px; line-height: 1.1; }
-  .ar::after { content: '⟶'; font-size: 13px; opacity: .8; }
-  .ar small { font-size: 9px; opacity: .75; }
-  .dEnd { opacity: .45; font-size: 11px; margin-left: 4px; }
   #decayBody.tree { flex: 0 0 auto; overflow: hidden; padding: 0 0 4px; touch-action: none; user-select: none; -webkit-user-select: none;
                    -webkit-mask-image: linear-gradient(90deg, transparent, #000 16px, #000 calc(100% - 36px), transparent); mask-image: linear-gradient(90deg, transparent, #000 16px, #000 calc(100% - 36px), transparent); }
   #decayCv { position: static; inset: auto; display: block; cursor: pointer; }
@@ -368,7 +353,6 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     #decay { width: calc(100vw - 16px); bottom: 92px; max-height: 40vh; }
     body.treeOn #decay { bottom: 132px; }
     #decayHead { gap: 8px; letter-spacing: .08em; }
-    .nc { font-size: 13px; padding: 3px 6px 2px; }
   }
 </style>
 </head>
@@ -566,6 +550,7 @@ f32:"izr8RcXH40WnjhdFWtQFRwAAwH+Po+tFPIiYxJOTLsZdEojGZ8DBxoUB4cYyDwTHf/8Cx4znCsc
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const lerp = (a, b, t) => a + (b - a) * t;
+const hyp2 = (x, y) => Math.sqrt(x * x + y * y), hyp3 = (x, y, z) => Math.sqrt(x * x + y * y + z * z);   // Math.hypot is several times slower
 const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 // Random numbers: Philox4x32-10 (Salmon, Moraes, Dror, Shaw, SC11 2011), the counter-based generator of
 // the 3DGS Monte Carlo code (gsmc/rng.py), here in plain 32-bit JS arithmetic. Key = 64 random bits per
@@ -618,7 +603,7 @@ function randDir(out) {
 function randBall() {
   for (;;) { const x = rand(-1, 1), y = rand(-1, 1), z = rand(-1, 1); if (x * x + y * y + z * z <= 1) return [x, y, z]; }
 }
-function norm3(v) { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; }
+function norm3(v) { const l = hyp3(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; }
 function cross3(a, b) { return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]; }
 const dot3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 // drop the items `keep` rejects, in place: no new array each frame
@@ -637,7 +622,7 @@ function axisAngle(ax, an, m) {
 function quatX(dx, dy, dz, out) {
   const w = 1 + dx;
   if (w < 1e-5) { out[0] = 0; out[1] = 0; out[2] = 1; out[3] = 0; return out; }
-  const l = Math.hypot(w, dz, dy);
+  const l = hyp3(w, dz, dy);
   out[0] = w / l; out[1] = 0; out[2] = -dz / l; out[3] = dy / l; return out;
 }
 
@@ -645,14 +630,14 @@ function quatX(dx, dy, dz, out) {
 //  Gaussian splat buffer (rebuilt every frame) + depth sort
 // =====================================================================
 const SF = 15;                        // floats per splat: pos3 scale3 quat4 rgba4 emissive1
-let cap = 1 << 15;
-let sb = new Float32Array(cap * SF), sorted = new Float32Array(cap * SF), depth = new Float32Array(cap);
+let cap = 1 << 14;                    // ~11k splats a frame in play; doubles on demand
+let sb = new Float32Array(cap * SF), sorted = new Float32Array(cap * SF), depth = new Uint16Array(cap);
 let order = new Uint32Array(cap);
 let nS = 0;
 function grow() {
   cap *= 2;
   const nb = new Float32Array(cap * SF); nb.set(sb); sb = nb;
-  sorted = new Float32Array(cap * SF); depth = new Float32Array(cap); order = new Uint32Array(cap);
+  sorted = new Float32Array(cap * SF); depth = new Uint16Array(cap); order = new Uint32Array(cap);
 }
 // one anisotropic Gaussian. a = opacity, e = 0 (matter, alpha-blended) .. 1 (light, additive)
 function splat(x, y, z, sx, sy, sz, qw, qx, qy, qz, r, g, b, a, e) {
@@ -666,7 +651,7 @@ function ball(x, y, z, s, c, a, e, k = 1) { splat(x, y, z, s, s, s, 1, 0, 0, 0, 
 const _q = [1, 0, 0, 0];
 // streak from p0 to p1 (light): a needle-shaped Gaussian along the segment
 function streak(x0, y0, z0, x1, y1, z1, w, c, a, k = 1, e = 1) {
-  const dx = x1 - x0, dy = y1 - y0, dz = z1 - z0, L = Math.hypot(dx, dy, dz);
+  const dx = x1 - x0, dy = y1 - y0, dz = z1 - z0, L = hyp3(dx, dy, dz);
   if (L < 1e-5) { ball(x1, y1, z1, w, c, a, e, k); return; }
   quatX(dx / L, dy / L, dz / L, _q);
   splat((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2, L / 4 + w, w, w, _q[0], _q[1], _q[2], _q[3],
@@ -750,11 +735,16 @@ out vec4 o;
 void main() {
   float r2 = dot(vPos, vPos);
   if (r2 > 9.0) discard;
-  float t = r2 * 0.5;
-  float a = vCol.a * mix(exp(-0.5 * r2), exp(-0.5 * t * t * t * t), vS);
+  float a = exp(-0.5 * r2);
+  vec3 c = vCol.rgb;
+  if (vS > 0.0) {                     // only solid particles pay for the flat-topped kernel and its shading
+    float t = r2 * 0.5;
+    a = mix(a, exp(-0.5 * t * t * t * t), vS);
+    c *= mix(1.0, 0.7 + 0.3 * sqrt(max(0.0, 1.0 - r2 / 3.2)), vS);   // a hint of a sphere
+  }
+  a *= vCol.a;
   a = mix(min(a, 0.99), a, vE);
   if (a < 1.0 / 1024.0) discard;
-  vec3 c = vCol.rgb * mix(1.0, 0.7 + 0.3 * sqrt(max(0.0, 1.0 - r2 / 3.2)), vS);   // a hint of a sphere
   o = vec4(c * a, a * (1.0 - vE));   // e=1: pure additive light, still depth-sorted
 }`;
 const VS_FULL = `#version 300 es
@@ -845,10 +835,26 @@ gl.bindBuffer(gl.ARRAY_BUFFER, instBuf);
 gl.bindVertexArray(null);
 const vaoEmpty = gl.createVertexArray();
 
-function makeTarget(w, h) {
+// the bloom chain needs no alpha: packed 11/11/10-bit floats there take half the memory and bandwidth of
+// half floats, at most a few 1/255 steps away in the final image (checked once; where they cannot be
+// drawn into, the bloom keeps the HDR format)
+const FMT_BLOOM = (() => {
+  if (!HDR_OK) return null;
+  const tex = gl.createTexture(), fb = gl.createFramebuffer();
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.R11F_G11F_B10F, 4, 4, 0, gl.RGB, gl.HALF_FLOAT, null);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+  const ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.deleteFramebuffer(fb); gl.deleteTexture(tex);
+  while (gl.getError()) {}
+  return ok;
+})();
+function makeTarget(w, h, bloom = false) {
   const tex = gl.createTexture();
   gl.bindTexture(gl.TEXTURE_2D, tex);
-  gl.texImage2D(gl.TEXTURE_2D, 0, FMT[0], w, h, 0, gl.RGBA, FMT[1], null);
+  if (bloom && FMT_BLOOM) gl.texImage2D(gl.TEXTURE_2D, 0, gl.R11F_G11F_B10F, w, h, 0, gl.RGB, gl.HALF_FLOAT, null);
+  else gl.texImage2D(gl.TEXTURE_2D, 0, FMT[0], w, h, 0, gl.RGBA, FMT[1], null);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
@@ -903,7 +909,7 @@ function resize() {
   del(hdr); bloom.forEach(del);
   hdr = makeTarget(w, h);
   bloom = [];
-  for (let i = 1; i <= qual().bloom; i++) bloom.push(makeTarget(Math.max(1, w >> i), Math.max(1, h >> i)));
+  for (let i = 1; i <= qual().bloom; i++) bloom.push(makeTarget(Math.max(1, w >> i), Math.max(1, h >> i), true));
 }
 
 const cam = { eye: [0, 3, 12], at: [0, 0, -18], fov: 48 * Math.PI / 180, view: new Float32Array(16),
@@ -911,8 +917,8 @@ const cam = { eye: [0, 3, 12], at: [0, 0, -18], fov: 48 * Math.PI / 180, view: n
 function updateView() {                               // look-at; fwd, right, up are kept and overwritten
   const e = cam.eye, f = cam.fwd, r = cam.right, u = cam.up, m = cam.view;
   let fx = cam.at[0] - e[0], fy = cam.at[1] - e[1], fz = cam.at[2] - e[2];
-  const fl = Math.hypot(fx, fy, fz) || 1; fx /= fl; fy /= fl; fz /= fl;
-  const rl = Math.hypot(fz, fx) || 1;                   // right = f × (0, 1, 0) = (−fz, 0, fx), normalised
+  const fl = hyp3(fx, fy, fz) || 1; fx /= fl; fy /= fl; fz /= fl;
+  const rl = hyp2(fz, fx) || 1;                   // right = f × (0, 1, 0) = (−fz, 0, fx), normalised
   f[0] = fx; f[1] = fy; f[2] = fz; r[0] = -fz / rl; r[1] = 0; r[2] = fx / rl;
   u[0] = r[1] * fz - r[2] * fy; u[1] = r[2] * fx - r[0] * fz; u[2] = r[0] * fy - r[1] * fx;
   m[0] = r[0]; m[4] = r[1]; m[8] = r[2];  m[12] = -dot3(r, e);
@@ -1249,7 +1255,7 @@ function shapeOf(Z, A) {
 // stretch unit-ball points along `ax` (body z if omitted) to the nuclide's shape
 function deformPts(us, n, sh, out, ax = null, flip = 1) {
   for (let i = 0; i < n; i++) {
-    const x = us[i * 3], y = us[i * 3 + 1], z = us[i * 3 + 2], r = Math.hypot(x, y, z) || 1e-6;
+    const x = us[i * 3], y = us[i * 3 + 1], z = us[i * 3 + 2], r = hyp3(x, y, z) || 1e-6;
     const mu = (ax ? x * ax[0] + y * ax[1] + z * ax[2] : z) / r * flip, k = sh.f(mu);
     out[i * 3] = x * k; out[i * 3 + 1] = y * k; out[i * 3 + 2] = z * k;
   }
@@ -1268,7 +1274,7 @@ function ballPack(n) {
   let k = 0;
   for (let tries = 0; k < n && tries < lim; tries++) {
     const p = randBall();
-    if (Math.hypot(p[0], p[1], p[2]) > 0.92) continue;
+    if (hyp3(p[0], p[1], p[2]) > 0.92) continue;
     let ok = true;
     for (let j = 0; j < k && ok; j++) {
       const dx = u[j * 3] - p[0], dy = u[j * 3 + 1] - p[1], dz = u[j * 3 + 2] - p[2];
@@ -1298,7 +1304,7 @@ function capture(n, b) {
   axisAngle(n.ax, n.ang, n.rot);
   const m = n.rot, dx = (b.x - n.x) / n.R, dy = (b.y - n.y) / n.R, dz = (b.z - n.z) / n.R;
   const bx = m[0] * dx + m[3] * dy + m[6] * dz, by = m[1] * dx + m[4] * dy + m[7] * dz, bz = m[2] * dx + m[5] * dy + m[8] * dz;
-  const bl = Math.hypot(bx, by, bz) || 1;
+  const bl = hyp3(bx, by, bz) || 1;
   const j = addNucleon(n, bx / bl * 0.86, by / bl * 0.86, bz / bl * 0.86);
   n.fl[j] = 1;
   n.type = 'U239'; n.A = 239; n.R = NUC_R * Math.cbrt(239 / 236); n.timer = stepWait(1407); discover(92, 239, n.x, n.y, n.z); reshape(n);
@@ -1357,10 +1363,10 @@ function captureP238(speed) {
 let LIN = [];
 function linNode(o) {
   if (state !== ST_PLAY) return -1;
-  o.out = 0; o.fate = { c: 0, B: 0, C: 0, x: 0 };
+  o.out = 0; o.c = 0; o.B = 0; o.C = 0; o.x = 0;            // fates, kept flat: one object per node
   LIN.push(o); return LIN.length - 1;
 }
-const linFate = (b, key) => { const o = b.par >= 0 ? LIN[b.par] : null; if (o) o.fate[key]++; };
+const linFate = (b, key) => { const o = b.par >= 0 ? LIN[b.par] : null; if (o) o[key]++; };
 function addNeutron(x, y, z, dx, dy, dz, speed, gen, opt = {}) {
   if (neutrons.length > 240) neutrons.shift();
   const par = opt.par ?? -1;
@@ -1454,7 +1460,7 @@ function emitAlpha(f, picked, Q = null) {
   while (start.length < 4) start.push([f.x, f.y, f.zz]);
   const c = [0, 1, 2].map((q) => start.reduce((a, p) => a + p[q], 0) / 4);
   let d = [c[0] - f.x, c[1] - f.y, c[2] - f.zz];
-  d = Math.hypot(d[0], d[1], d[2]) > 1e-3 ? norm3(d) : randDir();
+  d = hyp3(d[0], d[1], d[2]) > 1e-3 ? norm3(d) : randDir();
   const s0 = start.map((p) => [p[0] - c[0], p[1] - c[1], p[2] - c[2]]);
   const v = Q ? 4.5 * Math.sqrt(clamp(Q * (f.a - 4) / f.a, 1, 12) / 5) : 4.5;
   addPart({ k: 'alpha', x: c[0], y: c[1], z: c[2], vx: 0, vy: 0, vz: 0, d, v, s0, ax: randDir(), age: 0, life: 0.8 });
@@ -1518,7 +1524,7 @@ function sourceNeutron() {
     for (const n of nuclei) {
       if (n.dead) continue;
       const t = clamp(((n.x - p[0]) * v[0] + (n.y - p[1]) * v[1] + (n.z - p[2]) * v[2]) / L2, 0, 1);
-      gap = Math.min(gap, Math.hypot(p[0] + v[0] * t - n.x, p[1] + v[1] * t - n.y, p[2] + v[2] * t - n.z) - n.R);
+      gap = Math.min(gap, hyp3(p[0] + v[0] * t - n.x, p[1] + v[1] * t - n.y, p[2] + v[2] * t - n.z) - n.R);
     }
     if (gap > bestGap) { bestGap = gap; best = p; }
     if (gap > 1.4) break;
@@ -1640,7 +1646,7 @@ function cdCapture(a, b) {
   axisAngle(a.ax, a.ang, a.rot);
   const m = a.rot, dx = (b.x - a.x) / a.R, dy = (b.y - a.y) / a.R, dz = (b.z - a.z) / a.R;
   const bx = m[0] * dx + m[3] * dy + m[6] * dz, by = m[1] * dx + m[4] * dy + m[7] * dz, bz = m[2] * dx + m[5] * dy + m[8] * dz;
-  const bl = Math.hypot(bx, by, bz) || 1;
+  const bl = hyp3(bx, by, bz) || 1;
   const j = addNucleon(a, bx / bl * 0.86, by / bl * 0.86, bz / bl * 0.86);
   a.fl[j] = 1;
   a.type = 'CD114'; a.A = 114; a.R = NUC_R * Math.cbrt(114 / 236); a.sh = shapeOf(48, 114); deformPts(a.us, a.isP.length, a.sh, a.u);
@@ -1717,7 +1723,7 @@ function drawZones(now) {
       _pts[i * 3 + 2] = R * (m[6] * ux + m[7] * uy + m[8] * uz);
     }
     const col = COL[a.type];
-    const fade = smooth(ZFAR + 4, ZFAR + 12, a.z) * smooth(1.2, 3.5, Math.hypot(a.x - cam.eye[0], a.y - cam.eye[1], a.z - cam.eye[2]));
+    const fade = smooth(ZFAR + 4, ZFAR + 12, a.z) * smooth(1.2, 3.5, hyp3(a.x - cam.eye[0], a.y - cam.eye[1], a.z - cam.eye[2]));
     const exc = a.exc || 0;
     drawCluster(a.x, a.y, a.z, _pts, a.isP, a.isP.length, NUCLEON_S, col, fade, null, a.fl, 0.01 + 0.007 * exc, a.t, a.ph, COL.gamma, 1.1, 1.4);
     quatX(m[2], m[5], m[8], _q);
@@ -1743,7 +1749,7 @@ function drawIon(p, u) {
     _pts[i * 3] = R * (m[0] * ux + m[1] * uy + m[2] * uz); _pts[i * 3 + 1] = R * (m[3] * ux + m[4] * uy + m[5] * uz); _pts[i * 3 + 2] = R * (m[6] * ux + m[7] * uy + m[8] * uz);
   }
   drawCluster(p.x, p.y, p.z, _pts, c.isP, p.A, NUCLEON_S * 0.95, COL.Li7, a, null, null, 0, p.age, c.ph);
-  const sp = Math.hypot(p.vx, p.vy, p.vz);
+  const sp = hyp3(p.vx, p.vy, p.vz);
   if (sp > 0.2) streak(p.x - p.vx / sp * 0.4, p.y - p.vy / sp * 0.4, p.z - p.vz / sp * 0.4, p.x, p.y, p.z, 0.05, COL.Li7.halo, a * 0.35, 1.2);
 }
 
@@ -1780,7 +1786,7 @@ function startFission(nu, n) {
   // freeze current nucleon positions (relative to the centre)
   const N0 = nu.isP.length, N = N0 + 1, R = nu.R, p0 = new Float32Array(N * 3);
   {   // the absorbed neutron sits where it came in
-    const dx = n.x - nu.x, dy = n.y - nu.y, dz = n.z - nu.z, dl = Math.hypot(dx, dy, dz) || 1;
+    const dx = n.x - nu.x, dy = n.y - nu.y, dz = n.z - nu.z, dl = hyp3(dx, dy, dz) || 1;
     p0[N0 * 3] = dx / dl * R * 0.86; p0[N0 * 3 + 1] = dy / dl * R * 0.86; p0[N0 * 3 + 2] = dz / dl * R * 0.86;
   }
   for (let i = 0; i < N0; i++) {
@@ -1813,7 +1819,7 @@ function startFission(nu, n) {
   for (let i = 0; i < N; i++) {
     const s = side[i], c0 = s ? D0 * AH / Ac : -D0 * AL / Ac, Rs = s ? RL : RH;
     let x = (p0[i * 3] - c0 * axis[0]) / Rs, y = (p0[i * 3 + 1] - c0 * axis[1]) / Rs, z = (p0[i * 3 + 2] - c0 * axis[2]) / Rs;
-    const r = Math.hypot(x, y, z);
+    const r = hyp3(x, y, z);
     if (r > 0.95) { x *= 0.95 / r; y *= 0.95 / r; z *= 0.95 / r; }
     uf[i * 3] = x; uf[i * 3 + 1] = y; uf[i * 3 + 2] = z;
   }
@@ -1823,7 +1829,7 @@ function startFission(nu, n) {
   fissions.push(ev);
   { const pn = n.par >= 0 ? LIN[n.par] : null;
     ev.fid = linNode({ k: 'fis', p: pn ? n.par : -1, g: pn ? pn.g + 1 : 1, t: playClock, fu: nu.type === 'PU' ? 'P' : 'U',
-                       h: [h.Z, h.A], l: [l.Z, l.A], nu: nTot, d: !!n.delayed, ex: climaxT > 0, o: !!n.observe }); }
+                       h: h.Z * 1000 + h.A, l: l.Z * 1000 + l.A, nu: nTot, d: !!n.delayed, ex: climaxT > 0, o: !!n.observe }); }
   if (state === ST_PLAY) fisTimes.push(playClock);
   kAdd(false, nTot);
   fissionCount++; heat += 1; SND.hit(n.gen, nu.x);
@@ -1854,7 +1860,7 @@ function fissionShape(ev, out) {
     const amp = 0.14 * (t / T_CAP), w = Math.sin(t * 70);
     for (let i = 0; i < N; i++) {
       const x = ev.p0[i * 3], y = ev.p0[i * 3 + 1], z = ev.p0[i * 3 + 2];
-      const r = Math.hypot(x, y, z) || 1, c = (x * a[0] + y * a[1] + z * a[2]) / r;
+      const r = hyp3(x, y, z) || 1, c = (x * a[0] + y * a[1] + z * a[2]) / r;
       const f = 1 + amp * w * (1.5 * c * c - 0.5);
       out[i * 3] = x * f; out[i * 3 + 1] = y * f; out[i * 3 + 2] = z * f;
     }
@@ -2340,13 +2346,13 @@ function update(rdt) {
 const _dc = [0, 0, 0], PH5 = [0, 1, 2, 3, 4];
 function drawCluster(cx, cy, cz, pts, isP, n, scale, col, alpha, gone, fl, jit, t, ph, flc = COL.beta, flk = 3, fls = 2.2) {
   // fake key light from the camera side: nucleons facing us brighter, the far side darker
-  const tcx = cam.eye[0] - cx, tcy = cam.eye[1] - cy, tcz = cam.eye[2] - cz, tl = Math.hypot(tcx, tcy, tcz);
+  const tcx = cam.eye[0] - cx, tcy = cam.eye[1] - cy, tcz = cam.eye[2] - cz, tl = hyp3(tcx, tcy, tcz);
   const lx = tcx / tl, ly = tcy / tl, lz = tcz / tl;
   for (let j = 0; j < n; j++) {
     if (gone && gone[j]) continue;
     let x = pts[j * 3], y = pts[j * 3 + 1], z = pts[j * 3 + 2];
     if (jit) { const w = t * 6 + ph[j % ph.length]; x += jit * Math.sin(w); y += jit * Math.sin(w * 1.3 + 1); z += jit * Math.sin(w * 0.7 + 2); }
-    const r = Math.hypot(x, y, z) || 1;
+    const r = hyp3(x, y, z) || 1;
     const lit = 0.5 + 0.55 * Math.max(0, (x * lx + y * ly + z * lz) / r) + 0.12 * y / r;
     const c = isP[j] ? col.p : col.n;
     ball(cx + x, cy + y, cz + z, scale, c, alpha, -1, lit);
@@ -2373,7 +2379,7 @@ function buildScene() {
     }
     const col = COL[n.type];
     // fade in from the far wall, and out when it would smother the camera
-    const fade = smooth(ZFAR + 3, ZFAR + 12, n.z) * smooth(1.2, 3.5, Math.hypot(n.x - cam.eye[0], n.y - cam.eye[1], n.z - cam.eye[2]));
+    const fade = smooth(ZFAR + 3, ZFAR + 12, n.z) * smooth(1.2, 3.5, hyp3(n.x - cam.eye[0], n.y - cam.eye[1], n.z - cam.eye[2]));
     const exc = n.exc || 0;
     drawCluster(n.x, n.y, n.z, _pts, n.isP, n.isP.length, NUCLEON_S, col, fade, null, n.fl, 0.012 + 0.007 * exc, n.t, n.ph, COL.neutron, 1.1, 1.4);
     const pulse = ((n.type === 'U235' || n.type === 'PU') ? 0.75 + 0.25 * Math.sin(n.t * 2.2) : 0.5) + 0.5 * exc;
@@ -2470,17 +2476,17 @@ function buildScene() {
     } else if (p.k === 'gamma') {
       drawPhoton(p, fade);
     } else if (p.k === 'nu') {
-      const sp = Math.hypot(p.vx, p.vy, p.vz);
+      const sp = hyp3(p.vx, p.vy, p.vz);
       streak(p.x - p.vx / sp * 1.2, p.y - p.vy / sp * 1.2, p.z - p.vz / sp * 1.2, p.x, p.y, p.z, 0.006, COL.nu, fade * 0.35, 0.8);
     } else if (p.k === 'spark') {
-      const sp = Math.hypot(p.vx, p.vy, p.vz) || 1, L = 0.03 * sp;
+      const sp = hyp3(p.vx, p.vy, p.vz) || 1, L = 0.03 * sp;
       streak(p.x - p.vx / sp * L, p.y - p.vy / sp * L, p.z - p.vz / sp * L, p.x, p.y, p.z, 0.012, COL.engine, fade, 2.4);
     } else if (p.k === 'alpha') {
       drawAlpha(p, u);
     } else if (p.k === 'ion') {
       drawIon(p, u);
     } else {
-      const sp = Math.hypot(p.vx, p.vy, p.vz), L = 0.55 * sp / 12;
+      const sp = hyp3(p.vx, p.vy, p.vz), L = 0.55 * sp / 12;
       const c = p.k === 'beta' ? COL.beta : COL.posi;
       streak(p.x - p.vx / sp * L, p.y - p.vy / sp * L, p.z - p.vz / sp * L, p.x, p.y, p.z, 0.025, c, fade, 2.5);
       ball(p.x, p.y, p.z, 0.04, c, fade, 1, 3);       // the charged particle itself
@@ -2499,7 +2505,7 @@ function drawAlpha(p, u) {
     _al[0] = p.x + s[0] * gather + tx * (1 - gather); _al[1] = p.y + s[1] * gather + ty * (1 - gather); _al[2] = p.z + s[2] * gather + tz * (1 - gather);
     ball(_al[0], _al[1], _al[2], NUCLEON_S * 0.95, i < 2 ? COL.frag.p : COL.frag.n, a, -1, 1.15);
   }
-  const sp = Math.hypot(p.vx, p.vy, p.vz);
+  const sp = hyp3(p.vx, p.vy, p.vz);
   if (sp > 0.2) streak(p.x - p.vx / sp * 0.5, p.y - p.vy / sp * 0.5, p.z - p.vz / sp * 0.5, p.x, p.y, p.z, 0.05, COL.alpha, a * 0.35, 1.2);
   ball(p.x, p.y, p.z, 0.2, COL.alpha, a * 0.25, 1, 0.6);
 }
@@ -2521,7 +2527,7 @@ function photonWave(p, d, ax, N, lam, A, col, a, k) {   // one field: the sine c
   }
 }
 function drawPhoton(p, fade) {
-  const sp = Math.hypot(p.vx, p.vy, p.vz), d = _d, e1 = p.e1, e2 = _e2;
+  const sp = hyp3(p.vx, p.vy, p.vz), d = _d, e1 = p.e1, e2 = _e2;
   d[0] = p.vx / sp; d[1] = p.vy / sp; d[2] = p.vz / sp;
   e2[0] = d[1] * e1[2] - d[2] * e1[1]; e2[1] = d[2] * e1[0] - d[0] * e1[2]; e2[2] = d[0] * e1[1] - d[1] * e1[0];
   const lam = clamp(0.38 * Math.pow(1000 / (p.E || 600), 0.3), 0.16, 1.0);
@@ -2858,26 +2864,6 @@ function modeCss(mode) {
   if (eff[0] < 0) return '#ff6bc7';
   return '#ffd56b';
 }
-function nucChip(k, cls = '') {
-  const c = CHART_BY_KEY.get(k), e = DECAY.get(k), found = discovered.has(k);
-  if (!c) return '';
-  const hl = !found ? '?' : c.stable ? 'stable' : fmtHL(e.hl) || '?';
-  const col = c.stable ? '' : primaryMode(e)?.mode;
-  return `<span class="nc${found ? '' : ' off'}${k === selKey ? ' sel' : ''}${cls ? ' ' + cls : ''}" data-k="${k}" style="--c:${modeCss(col)}"><span>${isoHTML(c.A, c.Z)}</span><small>${hl}</small></span>`;
-}
-function modeArrow(m) {
-  const r = Number(m.ratio), pct = Number.isFinite(r) && r < 99.95 ? fmtPct(m.ratio) : '';
-  return `<span class="ar" style="--c:${modeCss(m.mode)}">${modeLabel(m.mode)}${pct ? `<small>${pct}</small>` : ''}</span>`;
-}
-// a run of nuclides joined by the arrows of their main decay modes
-function chainHTML(keys, lastCls = '') {
-  let h = '';
-  keys.forEach((k, i) => {
-    if (i) { const e = DECAY.get(keys[i - 1]); h += modeArrow(primaryMode(e)); }
-    h += nucChip(k, i === keys.length - 1 ? lastCls : '');
-  });
-  return h;
-}
 function chartSelect(k, keepTrail = false) {
   if (k >= 0 && !CHART_BY_KEY.has(k)) k = -1;
   if (!keepTrail) { decayTrail = []; cancelAnimationFrame(decayAnim); DEC.sx = DEC.sy = 0; }
@@ -2891,19 +2877,14 @@ function chartSelect(k, keepTrail = false) {
   const steps = M.length - 1;
   $('decayStat').innerHTML = c.stable ? `Z ${c.Z} · N ${c.N} · stable`
     : `Z ${c.Z} · N ${c.N} · ${steps ? `${steps} step${steps > 1 ? 's' : ''} → ${isoHTML(end.A, end.Z)}${end.stable ? '' : ' …'}` : 'next nuclide not in the data'}`;
-  let h = `<div class="dRow">${chainHTML(M)}${!end.stable && steps ? '<span class="dEnd">…</span>' : ''}</div>`;
-  for (const b of selModel.side) {
-    const from = CHART_BY_KEY.get(b.from), joins = M.includes(b.path[b.path.length - 1]);
-    h += `<div class="dRow br"><span class="lbl">↳ ${isoHTML(from.A, from.Z)}</span>${modeArrow(b.mode)}${chainHTML(b.path, joins ? 'join' : '')}${joins ? '<span class="dEnd">rejoins</span>' : ''}</div>`;
-  }
-  if (DECAY_TREE) decayTreeDraw(); else { $('decayBody').classList.remove('tree'); $('decayBody').innerHTML = h; }
+  decayTreeDraw();
   el.classList.remove('off');
   placeInfo();
 }
 // the chain as a family tree centred on the selected nuclide, in the hand of the CHAIN tree: every parent
 // that feeds it fans out to the left, every daughter it can become fans out to the right. Swipe (or tap)
 // to move along it; the tree re-centres on the new nuclide.
-let DECAY_TREE = true, decayHit = [], decayLay = null, decayTrail = [], decayAnim = 0, decayDrag = null;
+let decayLayId = 0, decayHit = [], decayLay = null, decayTrail = [], decayAnim = 0, decayDrag = null;
 const DEC = { sx: 0, sy: 0 };
 let PARENTS = null;
 function parentsOf(k) {
@@ -2982,7 +2963,12 @@ function decayLayout(k) {
   for (const nd of nodes) nd.y -= y0;
   const rows = Math.max(...nodes.map((n) => n.y)) + 1;
   const rowH = rows <= 2 ? 34 : rows <= 4 ? 30 : rows <= 6 ? 25 : 21;
-  return { nodes, center, AD, colW, rowH, rows, cx: 26 + AD * colW, padT: 22 };
+  const edges = [];
+  for (const nd of nodes) {
+    if (nd.side === 'R') edges.push([nd.par, nd, nd.m, nd.main]);
+    else if (nd.side === 'L') edges.push([nd, nd.child, nd.m, nd.main]);
+  }
+  return { id: ++decayLayId, nodes, edges, center, AD, colW, rowH, rows, cx: 26 + AD * colW, padT: 22 };
 }
 function decayTreeDraw() {
   const body = $('decayBody');
@@ -2990,109 +2976,126 @@ function decayTreeDraw() {
   decayLay = decayLayout(selKey);
   decayRender();
 }
-function decayRender() {
-  const L = decayLay, body = $('decayBody'), cv = $('decayCv');
-  if (!L || !cv) return;
-  const dpr = Math.min(2, devicePixelRatio || 1), { colW, rowH, cx, padT } = L;
-  const W = body.clientWidth, H = padT + (L.rows - 1) * rowH + 44;
-  if (cv.style.height !== H + 'px' || cv.style.width !== W + 'px') {
-    cv.style.width = W + 'px'; cv.style.height = H + 'px'; cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+// The tree is drawn in two parts: everything that holds still (guides, rails, beads, labels) once into
+// an offscreen layer, redrawn only when the tree moves; each frame just copies it and adds the light.
+const DFONT = 'system-ui, -apple-system, sans-serif', DBG = 'rgba(7,10,24,.95)';
+const decayLayer = { cv: null, key: '' };
+let decayCoarse = null;
+function decayBead(g, x, y, nd, ctr) {
+  const c = CHART_BY_KEY.get(nd.k), e = DECAY.get(nd.k), found = discovered.has(nd.k);
+  const col = c.stable ? '#f2f6ff' : modeCss(primaryMode(e)?.mode), rN = ctr ? 5 : 3.8;
+  if (ctr) {
+    g.fillStyle = 'rgba(255,215,110,.22)'; g.beginPath(); g.arc(x, y, 13, 0, TAU); g.fill();
+    g.strokeStyle = '#ffd56b'; g.lineWidth = 1.3; g.beginPath(); g.arc(x, y, 9, 0, TAU); g.stroke();
   }
-  const g = cv.getContext('2d');
-  g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
-  const FONT = 'system-ui, -apple-system, sans-serif', BG = 'rgba(7,10,24,.95)';
+  if (found) {
+    g.globalAlpha = 0.22; g.fillStyle = col; g.beginPath(); g.arc(x, y, rN * 2, 0, TAU); g.fill(); g.globalAlpha = 1;
+    g.fillStyle = col; g.beginPath(); g.arc(x, y, rN, 0, TAU); g.fill();
+  } else {
+    g.fillStyle = '#0a0e1e'; g.beginPath(); g.arc(x, y, rN, 0, TAU); g.fill();
+    g.strokeStyle = col; g.globalAlpha = 0.6; g.lineWidth = 1; g.beginPath(); g.arc(x, y, rN, 0, TAU); g.stroke(); g.globalAlpha = 1;
+  }
+  return found;
+}
+function decayStatic(g, L, W, H) {
+  const { colW, rowH, cx, padT } = L;
   const X = (nd) => cx + nd.g * colW + DEC.sx, Y = (nd) => padT + nd.y * rowH + DEC.sy;
-  const txt = (t, x, y, font, fill, align = 'center') => {
-    g.font = font; g.textAlign = align; g.lineJoin = 'round';
-    g.strokeStyle = BG; g.lineWidth = 3; g.strokeText(t, x, y); g.fillStyle = fill; g.fillText(t, x, y);
+  const txt = (t, x, y, font, fill) => {
+    g.font = font; g.textAlign = 'center'; g.lineJoin = 'round';
+    g.strokeStyle = DBG; g.lineWidth = 3; g.strokeText(t, x, y); g.fillStyle = fill; g.fillText(t, x, y);
   };
   const pct = (m) => { const r = Number(m.ratio); return m.ratio !== '' && Number.isFinite(r) && r < 99.95 ? ' ' + fmtPct(m.ratio) : ''; };
   // generation guides
-  const coarse = matchMedia('(pointer: coarse)').matches;
+  if (decayCoarse === null) decayCoarse = matchMedia('(pointer: coarse)').matches;
+  g.font = `9px ${DFONT}`; g.textAlign = 'center'; g.lineWidth = 1;
   for (let k = -L.AD - 1; ; k++) {
     const x = cx + k * colW + DEC.sx;
     if (x > W + colW) break;
     if (x < -colW) continue;
-    g.strokeStyle = k ? 'rgba(150,180,255,.07)' : 'rgba(255,213,107,.12)'; g.lineWidth = 1;
+    g.strokeStyle = k ? 'rgba(150,180,255,.07)' : 'rgba(255,213,107,.12)';
     g.beginPath(); g.moveTo(x, 6); g.lineTo(x, H - 18); g.stroke();
-    g.font = `9px ${FONT}`; g.textAlign = 'center'; g.fillStyle = k ? 'rgba(200,215,255,.4)' : 'rgba(255,213,107,.7)';
-    g.fillText(k ? (k > 0 ? `+${k}` : `−${-k}`) : coarse ? '‹ swipe ›' : '0', x, H - 5);
+    g.fillStyle = k ? 'rgba(200,215,255,.4)' : 'rgba(255,213,107,.7)';
+    g.fillText(k ? (k > 0 ? `+${k}` : `−${-k}`) : decayCoarse ? '‹ swipe ›' : '0', x, H - 5);
   }
-  // edges: thin S-curves in the colour of the decay, the main line brighter
-  const edges = [];
-  for (const nd of L.nodes) {
-    if (nd.side === 'R') edges.push([nd.par, nd, nd.m, nd.main]);
-    else if (nd.side === 'L') edges.push([nd, nd.child, nd.m, nd.main]);
-  }
-  for (const pass of [0, 1]) for (const [a, b, m, main] of edges) {
+  // rails: thin S-curves in the colour of the decay, side branches first so the main line sits on top
+  const edges = L.edges;
+  for (let pass = 0; pass < 2; pass++) for (const [a, b, m, main] of edges) {
     if (+main !== pass) continue;
     const xa = X(a), ya = Y(a), xb = X(b), yb = Y(b), h = (xb - xa) * 0.5;
     g.strokeStyle = modeCss(m.mode); g.globalAlpha = main ? 0.85 : 0.4; g.lineWidth = main ? 1.5 : 1;
-    g.beginPath(); g.moveTo(xa, ya); g.bezierCurveTo(xa + h, ya, xb - h, yb, xb, yb); g.stroke(); g.globalAlpha = 1;
+    g.beginPath(); g.moveTo(xa, ya); g.bezierCurveTo(xa + h, ya, xb - h, yb, xb, yb); g.stroke();
   }
+  g.globalAlpha = 1;
   // fans of faint ticks where the tree goes on beyond what is drawn
-  const fan = (x, y, dir) => {
+  g.strokeStyle = 'rgba(150,180,230,.3)'; g.lineWidth = 0.8;
+  for (const nd of L.nodes) for (const dir of [nd.cut ? 1 : 0, nd.cutL ? -1 : 0]) {
+    if (!dir) continue;
+    const x = X(nd), y = Y(nd);
     for (let i = 0; i < 3; i++) {
-      const a = (-0.6 + 0.6 * i) + (dir < 0 ? Math.PI : 0);
-      g.strokeStyle = 'rgba(150,180,230,.3)'; g.lineWidth = 0.8;
-      g.beginPath(); g.moveTo(x + Math.cos(a) * 6, y + Math.sin(a) * 6); g.lineTo(x + Math.cos(a) * 15, y + Math.sin(a) * 15); g.stroke();
+      const a = -0.6 + 0.6 * i + (dir < 0 ? Math.PI : 0), ca = Math.cos(a), sa = Math.sin(a);
+      g.beginPath(); g.moveTo(x + ca * 6, y + sa * 6); g.lineTo(x + ca * 15, y + sa * 15); g.stroke();
     }
-  };
-  for (const nd of L.nodes) { if (nd.cut) fan(X(nd), Y(nd), 1); if (nd.cutL) fan(X(nd), Y(nd), -1); }
+  }
   // mode labels: along the main line, and the share of every side branch
   for (const [a, b, m, main] of edges) {
     const p = pct(m);
     if (!main && (!p || b.side !== 'R')) continue;
     // a side branch is labelled near where it leaves, clear of the beads it runs into
-    const f = main ? 0.5 : 0.62, xm = lerp(X(a), X(b), f), ym = main ? Math.min(Y(a), Y(b)) - 6 : lerp(Y(a), Y(b), 0.85) - 5;
-    txt(modeLabel(m.mode) + p, xm, ym, `${main ? 10 : 9}px ${FONT}`, modeCss(m.mode));
+    const xm = lerp(X(a), X(b), main ? 0.5 : 0.62), ym = main ? Math.min(Y(a), Y(b)) - 6 : lerp(Y(a), Y(b), 0.85) - 5;
+    txt(modeLabel(m.mode) + p, xm, ym, `${main ? 10 : 9}px ${DFONT}`, modeCss(m.mode));
   }
-  // the walking light: rails already travelled glow gold, a pulse rides the current one
-  const WK = decayWalk();
-  let pulse = null;
-  if (WK) {
-    const bez = (a, b, t) => {
-      const xa = X(a), ya = Y(a), xb = X(b), yb = Y(b), h = (xb - xa) * 0.5, s = 1 - t;
-      return [s * s * s * xa + 3 * s * s * t * (xa + h) + 3 * s * t * t * (xb - h) + t * t * t * xb, s * s * s * ya + 3 * s * s * t * ya + 3 * s * t * t * yb + t * t * t * yb];
-    };
-    const fade = 1 - WK.rest;
-    g.strokeStyle = '#ffd56b'; g.lineWidth = 2; g.lineCap = 'round';
-    for (let j = 0; j <= WK.i; j++) {
-      const a = WK.path[j], b = WK.path[j + 1], end = j < WK.i ? 1 : WK.f;
-      g.globalAlpha = 0.75 * fade; g.beginPath();
-      for (let q = 0; q <= 16; q++) { const [x, y] = bez(a, b, end * q / 16); q ? g.lineTo(x, y) : g.moveTo(x, y); }
-      g.stroke();
-    }
-    g.globalAlpha = 1; g.lineCap = 'butt';
-    pulse = [...bez(WK.path[WK.i], WK.path[WK.i + 1], WK.f), fade];
-  }
-  // beads
+  // beads and names
   decayHit = [];
   for (const nd of L.nodes) {
-    const x = X(nd), y = Y(nd), c = CHART_BY_KEY.get(nd.k), e = DECAY.get(nd.k), found = discovered.has(nd.k);
-    const col = c.stable ? '#f2f6ff' : modeCss(primaryMode(e)?.mode), ctr = nd === L.center;
-    if (ctr) {
-      g.fillStyle = 'rgba(255,215,110,.22)'; g.beginPath(); g.arc(x, y, 13, 0, TAU); g.fill();
-      g.strokeStyle = '#ffd56b'; g.lineWidth = 1.3; g.beginPath(); g.arc(x, y, 9, 0, TAU); g.stroke();
-    }
-    const rN = ctr ? 5 : 3.8;
-    if (found) {
-      g.globalAlpha = 0.22; g.fillStyle = col; g.beginPath(); g.arc(x, y, rN * 2, 0, TAU); g.fill(); g.globalAlpha = 1;
-      g.fillStyle = col; g.beginPath(); g.arc(x, y, rN, 0, TAU); g.fill();
-    } else {
-      g.fillStyle = '#0a0e1e'; g.beginPath(); g.arc(x, y, rN, 0, TAU); g.fill();
-      g.strokeStyle = col; g.globalAlpha = 0.6; g.lineWidth = 1; g.beginPath(); g.arc(x, y, rN, 0, TAU); g.stroke(); g.globalAlpha = 1;
-    }
-    const a = found ? 1 : 0.45;
-    txt(isoTxt(c.A, c.Z), x, y + (ctr ? 21 : 14), `${ctr ? 12 : 10}px ${FONT}`, `rgba(225,235,255,${(ctr ? 0.95 : 0.75) * a})`);
-    if (ctr) txt(!found ? '?' : c.stable ? 'stable' : fmtHL(e.hl) || '?', x, y + 32, `9px ${FONT}`, 'rgba(200,215,245,.6)');
+    const x = X(nd), y = Y(nd), ctr = nd === L.center, found = decayBead(g, x, y, nd, ctr), c = CHART_BY_KEY.get(nd.k);
+    txt(isoTxt(c.A, c.Z), x, y + (ctr ? 21 : 14), `${ctr ? 12 : 10}px ${DFONT}`, `rgba(225,235,255,${(ctr ? 0.95 : 0.75) * (found ? 1 : 0.45)})`);
+    if (ctr) txt(!found ? '?' : c.stable ? 'stable' : fmtHL(DECAY.get(nd.k).hl) || '?', x, y + 32, `9px ${DFONT}`, 'rgba(200,215,245,.6)');
     decayHit.push([x, y, nd]);
   }
-  if (pulse) {
-    const [x, y, a] = pulse, gr = g.createRadialGradient(x, y, 0, x, y, 12);
-    gr.addColorStop(0, `rgba(255,248,220,${a})`); gr.addColorStop(0.3, `rgba(255,213,107,${0.7 * a})`); gr.addColorStop(1, 'rgba(255,213,107,0)');
-    g.fillStyle = gr; g.beginPath(); g.arc(x, y, 12, 0, TAU); g.fill();
+}
+function decayRender() {
+  const L = decayLay, body = $('decayBody'), cv = $('decayCv');
+  if (!L || !cv) return;
+  const dpr = Math.min(2, devicePixelRatio || 1), { colW, rowH, cx, padT } = L;
+  const W = body.clientWidth, H = padT + (L.rows - 1) * rowH + 44, pw = Math.round(W * dpr), ph = Math.round(H * dpr);
+  const WK = decayWalk(), key = `${L.id}|${DEC.sx.toFixed(1)}|${DEC.sy.toFixed(1)}|${pw}x${ph}`;
+  if (!WK && key === decayLayer.key && !decayLayer.lit) return;           // nothing moved, no light: keep the frame
+  if (cv.width !== pw || cv.height !== ph) { cv.style.width = W + 'px'; cv.style.height = H + 'px'; cv.width = pw; cv.height = ph; }
+  let bg = decayLayer.cv;
+  if (key !== decayLayer.key) {
+    if (!bg) bg = decayLayer.cv = document.createElement('canvas');
+    if (bg.width !== pw || bg.height !== ph) { bg.width = pw; bg.height = ph; }
+    const b = bg.getContext('2d');
+    b.setTransform(dpr, 0, 0, dpr, 0, 0); b.clearRect(0, 0, W, H);
+    decayStatic(b, L, W, H);
+    decayLayer.key = key;
   }
+  const g = cv.getContext('2d');
+  g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, pw, ph); g.drawImage(bg, 0, 0);
+  decayLayer.lit = !!WK;
+  if (!WK) return;
+  // the walking light: rails already travelled glow gold, their beads shine through, a pulse rides the current one
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const X = (nd) => cx + nd.g * colW + DEC.sx, Y = (nd) => padT + nd.y * rowH + DEC.sy;
+  const fade = 1 - WK.rest;
+  let px = 0, py = 0;
+  g.strokeStyle = '#ffd56b'; g.lineWidth = 2; g.lineCap = 'round'; g.globalAlpha = 0.75 * fade;
+  for (let j = 0; j <= WK.i; j++) {
+    const a = WK.path[j], b = WK.path[j + 1], end = j < WK.i ? 1 : WK.f;
+    const xa = X(a), ya = Y(a), xb = X(b), yb = Y(b), h = (xb - xa) * 0.5;
+    g.beginPath();
+    for (let q = 0; q <= 16; q++) {
+      const t = end * q / 16, s = 1 - t, w0 = s * s * s, w1 = 3 * s * s * t, w2 = 3 * s * t * t, w3 = t * t * t;
+      px = w0 * xa + w1 * (xa + h) + w2 * (xb - h) + w3 * xb; py = (w0 + w1) * ya + (w2 + w3) * yb;
+      q ? g.lineTo(px, py) : g.moveTo(px, py);
+    }
+    g.stroke();
+  }
+  g.globalAlpha = 1; g.lineCap = 'butt';
+  for (let j = 0; j <= WK.i + 1; j++) { const nd = WK.path[j]; if (j <= WK.i || WK.f >= 1) decayBead(g, X(nd), Y(nd), nd, nd === L.center); }
+  const gr = g.createRadialGradient(px, py, 0, px, py, 12);
+  gr.addColorStop(0, `rgba(255,248,220,${fade})`); gr.addColorStop(0.3, `rgba(255,213,107,${0.7 * fade})`); gr.addColorStop(1, 'rgba(255,213,107,0)');
+  g.fillStyle = gr; g.beginPath(); g.arc(px, py, 12, 0, TAU); g.fill();
 }
 // one decay at a time, a light walks from the chosen nuclide down the tree: at each branch it picks a
 // daughter by the branching ratios, so the chart and the tree's rails show the same journey
@@ -3168,7 +3171,6 @@ function placeInfo() {
     for (const [hx, hy, nd] of decayHit) { const d = (hx - x) ** 2 + (hy + 4 - y) ** 2 * 0.7; if (d < bd) { bd = d; best = nd; } }
     return best;
   };
-  body.addEventListener('click', (e) => { const n = e.target.closest('.nc'); if (n) chartSelect(+n.dataset.k); });
   // swipe the tree: left to the daughters, right to the parents; a tap re-centres on that nuclide
   body.addEventListener('pointerdown', (e) => {
     if (e.target.id !== 'decayCv' || !decayLay) return;
@@ -3204,10 +3206,6 @@ function placeInfo() {
   };
   body.addEventListener('pointerup', release);
   body.addEventListener('pointercancel', release);
-  body.addEventListener('pointerover', (e) => {
-    const n = e.target.closest('.nc'); if (!n || e.pointerType !== 'mouse') return;
-    const c = CHART_BY_KEY.get(+n.dataset.k); hoverKey = c.key; hoverPath = []; setInfo(infoHTML(c));
-  });
   document.getElementById('decayX').addEventListener('click', () => chartSelect(-1));
   let wheelAcc = 0;
   document.getElementById('decay').addEventListener('wheel', (e) => {
@@ -3215,7 +3213,7 @@ function placeInfo() {
     wheelAcc += Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
     if (Math.abs(wheelAcc) > 60 && decayLay) { decayStep(wheelAcc > 0 ? 1 : -1); wheelAcc = 0; }
   }, { passive: false });
-  addEventListener('resize', () => { if (chartOn) placeInfo(); if (selKey >= 0 && DECAY_TREE) decayTreeDraw(); });
+  addEventListener('resize', () => { if (chartOn) placeInfo(); if (selKey >= 0) decayTreeDraw(); });
 }
 function hoverAt(px, py) {
   let best = null, bd = 16 * 16;
@@ -3996,7 +3994,7 @@ function treeDraw() {
       const q = LIN[nd.j];
       if (q.k !== 'fis') continue;
       const lost = [];
-      for (const k of ['c', 'B', 'C', 'x']) for (let i = 0; i < q.fate[k]; i++) lost.push(k);
+      for (const k of ['c', 'B', 'C', 'x']) for (let i = 0; i < q[k]; i++) lost.push(k);
       let esc = q.out - nd.kids.length - lost.length;
       while (esc-- > 0) lost.push('e');
       const n = Math.min(lost.length, 7), x = X(nd), y = Y(nd);
@@ -4027,7 +4025,7 @@ function treeDraw() {
     g.fillStyle = TREE_COL[q.fu];
     g.beginPath(); g.arc(x, y, hi ? rN * 1.35 : rN, 0, TAU); g.fill();
     if (nd.j === TREE.hover) { g.strokeStyle = '#fff'; g.lineWidth = 1.2; g.beginPath(); g.arc(x, y, rN * 1.35 + 2.5, 0, TAU); g.stroke(); }
-    if (labels) { g.fillStyle = 'rgba(220,230,255,.55)'; g.fillText(`${isoTxt(q.h[1], q.h[0])} ${isoTxt(q.l[1], q.l[0])}`, x, y + rN + 10); }
+    if (labels) { g.fillStyle = 'rgba(220,230,255,.55)'; g.fillText(`${isoTxt(q.h % 1000, (q.h / 1000) | 0)} ${isoTxt(q.l % 1000, (q.l / 1000) | 0)}`, x, y + rN + 10); }
   }
   TREE.pos = pos;
 }
@@ -4044,11 +4042,11 @@ function treeTip(px, py) {
   let html;
   if (q.k !== 'fis') html = `${q.k === 'src' ? 'SOURCE neutron' : q.o ? 'observe beam' : 'ship shot'} <span class="dim">${q.t.toFixed(1)} s</span>`;
   else {
-    const nk = TREE.kids[best].length, f = q.fate, esc = Math.max(0, q.out - nk - f.c - f.B - f.C - f.x);
+    const nk = TREE.kids[best].length, f = q, esc = Math.max(0, q.out - nk - f.c - f.B - f.C - f.x);
     const fate = [[nk, 'fission'], [f.c, isoHTML(238, 92)], [f.B, isoHTML(10, 5)], [f.C, 'Cd'], [f.x, 'poison'], [esc, 'escaped']]
       .filter(([v]) => v > 0).map(([v, k]) => `${k} ${v}`).join(' · ');
     html = `<b>g${q.g}</b> <span class="dim">${q.t.toFixed(1)} s${q.d ? ' · by a delayed n' : ''}${q.ex ? ' · EXCURSION' : ''}</span><br>` +
-           `${q.fu === 'P' ? isoHTML(239, 94) : isoHTML(235, 92)} → ${isoHTML(q.h[1], q.h[0])} + ${isoHTML(q.l[1], q.l[0])}${q.nu ? ` + ${q.nu}n` : ''}<br>` +
+           `${q.fu === 'P' ? isoHTML(239, 94) : isoHTML(235, 92)} → ${isoHTML(q.h % 1000, (q.h / 1000) | 0)} + ${isoHTML(q.l % 1000, (q.l / 1000) | 0)}${q.nu ? ` + ${q.nu}n` : ''}<br>` +
            `<span class="dim">${q.out} n → ${fate || '—'}</span>`;
   }
   tip.innerHTML = html; tip.classList.add('show');
@@ -4151,7 +4149,7 @@ function chartInertia(rdt) {
   if (!G.inertia) return;
   chartCam.t[0] += G.vel[0] * rdt; chartCam.t[2] += G.vel[1] * rdt; clampChart();
   const k = Math.exp(-rdt * 3.5); G.vel[0] *= k; G.vel[1] *= k;
-  if (Math.hypot(G.vel[0], G.vel[1]) < 0.05) G.inertia = false;
+  if (hyp2(G.vel[0], G.vel[1]) < 0.05) G.inertia = false;
 }
 const chartFollows = () => ptrs.size > 0 || G.inertia;        // direct manipulation: no lag
 
@@ -4167,7 +4165,7 @@ document.addEventListener('gesturechange', (e) => e.preventDefault());
 
 function twoFingers() {
   const [a, b] = [...ptrs.values()];
-  return { m: [(a.x + b.x) / 2, (a.y + b.y) / 2], d: Math.hypot(a.x - b.x, a.y - b.y), a: Math.atan2(b.y - a.y, b.x - a.x), a0: a, b0: b };
+  return { m: [(a.x + b.x) / 2, (a.y + b.y) / 2], d: hyp2(a.x - b.x, a.y - b.y), a: Math.atan2(b.y - a.y, b.x - a.x), a0: a, b0: b };
 }
 let activePtr = null;
 canvas.addEventListener('pointerdown', (e) => {
@@ -4182,7 +4180,7 @@ canvas.addEventListener('pointerdown', (e) => {
       G.two = { ...s, d0: s.d, ang0: s.a, t0: now, moved: 0, kind: null, rot: false, g: groundAt(s.m[0], s.m[1]) };
       G.mode = 'two';
     } else if (ptrs.size === 1) {
-      const lt = G.lastTap, dbl = e.pointerType === 'touch' && now - lt.t < 320 && Math.hypot(e.clientX - lt.x, e.clientY - lt.y) < 40;
+      const lt = G.lastTap, dbl = e.pointerType === 'touch' && now - lt.t < 320 && hyp2(e.clientX - lt.x, e.clientY - lt.y) < 40;
       if (dbl) { G.mode = 'dtap'; G.anchor = { x: e.clientX, y: e.clientY }; }
       else G.mode = (e.button === 2 || e.shiftKey) ? 'orbit' : 'pan';
       G.vel = [0, 0];
@@ -4268,7 +4266,7 @@ const release = (e) => {
       if (quick && e.type === 'pointerup') {
         hoverAt(e.clientX, e.clientY); chartSelect(hoverKey === selKey ? -1 : hoverKey);   // tap a nuclide: its decay chain; again, or empty space: close
         if (e.pointerType === 'touch') { G.lastTap = { t: now, x: e.clientX, y: e.clientY }; buzz(4); }
-      } else if (G.mode === 'pan' && now - G.lastMove < 80 && Math.hypot(G.vel[0], G.vel[1]) > 0.6) G.inertia = true;
+      } else if (G.mode === 'pan' && now - G.lastMove < 80 && hyp2(G.vel[0], G.vel[1]) > 0.6) G.inertia = true;
     }
     ptrs.delete(e.pointerId);
     if (!ptrs.size) G.mode = null;
