@@ -181,7 +181,6 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   .hud.off { opacity: 0; }
   .lbl { font-size: 10px; letter-spacing: .32em; opacity: .5; }
   .val { font-size: 24px; font-variant-numeric: tabular-nums; margin-top: 2px; }
-  #hudScore { top: 20px; left: 26px; }
   #hudTime { top: 20px; right: 26px; text-align: right; }
   #hudChain { top: 20px; left: 50%; transform: translateX(-50%); text-align: center; }
   #hudChain .val { font-size: 20px; }
@@ -196,14 +195,15 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
            background: rgba(255,255,255,.10); pointer-events: none; transition: opacity .6s; }
   #power i { display: block; height: 100%; width: 100%; background: #9fe3ff; transform-origin: left; }
   #power.off { opacity: 0; }
-  #meter { top: 84px; left: 26px; }
+  #meter { top: 20px; left: 26px; }
+  #meter .lbl { margin-bottom: 6px; }
+  #meterZap { fill: none; stroke: #cfeeff; stroke-width: .9; stroke-linejoin: bevel; filter: drop-shadow(0 0 2px #6fc8ff); }
+  #meter.zap path, #meter.zap line:not(#meterN) { stroke-opacity: 1; filter: drop-shadow(0 0 3px #8fd8ff); }
   #meter svg { display: block; overflow: visible; }
   #vUnit { text-align: center; font-size: 15px; font-weight: 400; letter-spacing: .06em; opacity: .85;
            margin-top: 1px; transition: transform .4s, color .4s; }
   #vUnit.up { transform: scale(1.5); color: #ffd56b; transition: none; }
   #vUnit.dn { transform: scale(.7); color: #6f86ad; transition: none; }
-  .pfx { position: fixed; left: 0; top: 0; pointer-events: none; font-size: 44px; font-weight: 500; line-height: 1;
-         color: #d8ecff; text-shadow: 0 0 14px rgba(110,180,255,.85); opacity: 0; will-change: transform, opacity; }
   #mini { position: fixed; left: 22px; bottom: 18px; pointer-events: none; transition: opacity .6s; }
   #mini.off { opacity: 0; }
   #mini canvas { position: static; display: block; width: 189px; height: 111px; inset: auto; }
@@ -264,6 +264,12 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   @keyframes breathe { 0%, 100% { opacity: .35; } 50% { opacity: .9; } }
   #chartHud { top: 20px; left: 26px; }
   #chartHud .val { font-size: 20px; }
+  #resetBtn { display: inline-flex; align-items: center; gap: 9px; margin-top: 10px; padding: 4px 6px 4px 0; font-size: 10px; letter-spacing: .32em;
+              opacity: .45; cursor: pointer; pointer-events: auto; touch-action: none; -webkit-tap-highlight-color: transparent; transition: opacity .3s; }
+  #resetBtn:hover, #resetBtn.hold { opacity: 1; }
+  #resetBtn svg { width: 24px; height: 24px; overflow: visible; }
+  #resetBtn .bl, #resetBtn .hub { fill: #ffc23d; fill-opacity: 0; stroke: #dbe6ff; stroke-opacity: .55; stroke-width: .7; }
+  #resetBtn.done .bl, #resetBtn.done .hub { filter: drop-shadow(0 0 3px #ffb020); }
   #overLine { top: 24px; left: 50%; transform: translateX(-50%); font-size: 13px; letter-spacing: .14em; white-space: nowrap; }
   #overLine b { font-weight: 400; margin-right: 1.6em; letter-spacing: .3em; }
   #overLine span { opacity: .55; margin: 0 .5em 0 1.4em; font-size: 10px; letter-spacing: .3em; }
@@ -368,10 +374,9 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 <body>
 <canvas id="c"></canvas>
 
-<div id="hudScore" class="hud off"><div class="lbl">SCORE</div><div class="val" id="vScore">0</div></div>
 <div id="hudChain" class="hud off"><div class="lbl">CHAIN</div><div class="val"><span id="vChain">0</span><small id="vChainMax">max 0</small></div><div class="kv"><i>k</i><b id="vK">–</b></div></div>
 <div id="hudTime" class="hud off"><div class="lbl">TIME</div><div class="val" id="vTime">60</div></div>
-<div id="meter" class="hud off"><svg id="meterSvg" width="68" height="36" viewBox="18 10 68 36"></svg><div id="vUnit">pW</div></div>
+<div id="meter" class="hud off"><div class="lbl">POWER</div><svg id="meterSvg" width="68" height="36" viewBox="18 10 68 36"></svg><div id="vUnit">pW</div></div>
 <div id="power" class="off"><i id="vPower"></i></div>
 <div id="mini" class="off"><div class="cap">NUCLIDES<b id="vFoundMini">0</b></div><canvas id="miniChart"></canvas></div>
 <div id="log"></div>
@@ -385,7 +390,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   <div class="keys"><b>MOVE</b> mouse / arrows<b>FIRE</b> press &amp; release — hold longer, slower n<br><b>OBSERVE</b> right-click / X<b>CHART</b> C<b>SOUND</b> M</div>
   <div class="tlink" id="titleChart">CHART OF NUCLIDES</div>
 </div>
-<div id="chartHud" class="hud off"><div class="lbl">NUCLIDES FOUND</div><div class="val" id="vFound">0</div></div>
+<div id="chartHud" class="hud off"><div class="lbl">NUCLIDES FOUND</div><div class="val" id="vFound">0</div><div id="resetBtn" title="hold to SCRAM: forget every find"><svg viewBox="-12 -12 24 24"><path class="bl" d="M-1.55 -2.68L-5.25 -9.09A10.5 10.5 0 0 1 5.25 -9.09L1.55 -2.68A3.1 3.1 0 0 0 -1.55 -2.68Z"/><path class="bl" d="M3.10 0.00L10.50 0.00A10.5 10.5 0 0 1 5.25 9.09L1.55 2.68A3.1 3.1 0 0 0 3.10 0.00Z"/><path class="bl" d="M-1.55 2.68L-5.25 9.09A10.5 10.5 0 0 1 -10.50 0.00L-3.10 0.00A3.1 3.1 0 0 0 -1.55 2.68Z"/><circle class="hub" r="1.9"/></svg>SCRAM</div></div>
 <div id="overLine" class="hud off"></div>
 <div id="legend" class="hud off"><i style="color:#4fc3ff">●</i>β⁻<i style="color:#ff6bc7">●</i>β⁺ / EC<i style="color:#ff9a52">●</i>α<i style="color:#f2f6ff">●</i>stable<i>│</i>height = half-life</div>
 <div id="info"></div>
@@ -1040,6 +1045,21 @@ const TABLES = {
   U235: [yieldTable(0, 236, 92, NU_DIST_U235), yieldTable(1, 236, 92, NU_DIST_U235), yieldTable(2, 236, 92, NU_DIST_U235)],
   PU: [yieldTable(3, 240, 94, NU_DIST_PU239), yieldTable(4, 240, 94, NU_DIST_PU239), yieldTable(5, 240, 94, NU_DIST_PU239)],
 };
+// ternary fission: about 1 fission in 500 also throws out a light nucleus from the neck, nearly at right
+// angles to the split. Yields per 10⁴ ⁴He: U. Köster, thesis TU München (2000), tables A.5.3–A.5.6 (ILL
+// LOHENGRIN and compiled data; upper limits left out); the ⁴He per fission: 0.170 % for ²³⁵U (D'Hondt et al.
+// 1980), 0.211 % for ²³⁹Pu (Wagemans & Deruytter 1975, EXFOR 21529). Thermal data, used at every speed.
+const TERN = {
+  U235: { lra: 1.70e-3, y: [[1, 1, 100], [1, 2, 50], [1, 3, 620], [2, 4, 10000], [2, 6, 170], [2, 8, 7.8], [3, 7, 4.1], [3, 8, 1.8],
+    [3, 9, 2.9], [3, 11, 0.0009], [4, 9, 3.1], [4, 10, 30], [4, 11, 2.4], [4, 12, 1.2], [4, 14, 0.00034], [5, 11, 0.3], [5, 12, 0.21],
+    [5, 13, 0.45], [5, 14, 0.019], [5, 15, 0.092], [6, 13, 0.59], [6, 14, 6.6], [6, 15, 1.3], [6, 16, 1.1], [6, 17, 0.15], [6, 18, 0.045],
+    [6, 20, 0.0048], [7, 15, 0.045], [7, 17, 0.11], [7, 18, 0.034], [7, 19, 0.062], [7, 20, 0.0013], [8, 19, 0.16], [8, 20, 0.35],
+    [8, 21, 0.05], [8, 22, 0.017]] },
+  PU: { lra: 2.11e-3, y: [[1, 1, 190], [1, 2, 60], [1, 3, 650], [2, 4, 10000], [2, 6, 190], [2, 8, 8.4], [3, 7, 6.5], [3, 8, 3.2],
+    [3, 9, 5.3], [3, 11, 0.0016], [4, 9, 5.1], [4, 10, 49], [4, 11, 3.5], [4, 12, 2.2], [4, 14, 0.00037], [5, 11, 0.9], [5, 12, 1.0],
+    [5, 13, 1.3], [5, 14, 0.2], [6, 14, 14], [6, 15, 3.5], [6, 16, 3.5], [7, 17, 0.19], [8, 20, 0.7], [9, 21, 0.025], [10, 24, 0.025],
+    [11, 27, 0.002], [12, 30, 0.0028]] },
+};
 function pickYield(t) {                                  // the row whose cumulative yield first exceeds r: binary search
   const r = rnd() * t.tot, cum = t.cum;
   let lo = 0, hi = YN - 1;
@@ -1084,7 +1104,13 @@ for (const z in NUCLIDE_DECAY_DB) {
 // Float32Array and read by direct index (row offset + A − A0), NaN = no mass.
 // Light nuclides of the absorber zones, beyond the packed tables (which start at Z = 19 for shapes and
 // hold only fission-side masses). Mass excesses: AME2020 (keV).
-const LIGHT_DM = new Map([[3007, 14907.105], [5010, 12050.611]]);
+const LIGHT_DM = new Map([[3007, 14907.105], [5010, 12050.611],   // keV, AME2020; below the ternary particles
+  [1002, 13135.723], [1003, 14949.811], [2006, 17592.095], [2008, 31609.683], [3008, 20945.805], [3009, 24954.905], [3011, 40728.259],
+  [4009, 11348.451], [4010, 12607.487], [4011, 20177.169], [4012, 25077.761], [4014, 39954.502], [5011, 8667.708], [5012, 13369.398],
+  [5013, 16561.948], [5014, 23663.686], [5015, 28957.379], [6013, 3125.009], [6014, 3019.893], [6015, 9873.145], [6016, 13694.133],
+  [6017, 21031.880], [6018, 24919.266], [6020, 37503.567], [7015, 101.438], [7017, 7870.079], [7018, 13113.167], [7019, 15856.255],
+  [7020, 21766.498], [8019, 3332.858], [8020, 3796.172], [8021, 8062.034], [8022, 9283.032], [9021, -47.605], [10024, -5951.642],
+  [11027, -5517.791], [12030, -8881.373]]);
 // Ground-state deformation of the light ones, from their measured spectroscopic quadrupole moments Q_s
 // (Stone 2016) and charge radii (Angeli & Marinova 2013): intrinsic Q0 from Q_s through the rotor factor
 // (3K² − I(I+1)) / ((I+1)(2I+3)), then β2 = √(5π)/3 · Q0 / (Z R²), R = √(5/3)·r_ch the equivalent sharp radius.
@@ -1116,7 +1142,7 @@ const qOf = (terms) => {                                // MeV, or null if a mas
 // Q of a decay of (z, a) by `mode`: daughter, plus any α, protons and neutrons it throws out
 function decayQ(z, a, mode, positron = false) {
   const eff = MODE[mode]; if (!eff) return null;
-  const nA = /A/.test(mode) ? 1 : 0, nP = mode === '2P' || mode === 'EC2P' ? 2 : /P$/.test(mode) ? 1 : 0;
+  const nA = /A/.test(mode) ? 1 : 0, nP = /2P$/.test(mode) ? 2 : /P$/.test(mode) ? 1 : 0;
   const nN = isBN(mode) ? (mode === 'B-N' ? 1 : +mode[2]) : 0;
   const nPos = mode === '2B+' ? 2 : positron || mode === 'B+' || mode === 'B+A' || mode === 'B+P' ? 1 : 0;
   const q = qOf([[z, a, 1], [z + eff[0], a + eff[1], -1], [2, 4, -nA], [1, 1, -nP], [0, 1, -nN]]);
@@ -1131,19 +1157,20 @@ const eAdd = (q) => { if (state !== ST_PLAY || !(q > 0)) return; pwrRate += q / 
 const eTotal = () => eRun + eRunC;
 // mean thermal power of the run: the energy released over the time it took (game time, slow motion included)
 const MEV_J = 1.602176634e-13;
-function fmtW(w) {
-  if (!(w > 0)) return '0 W';
+const fmtW = (w) => fmtSI(w, 'W'), fmtJ = (j) => fmtSI(j, 'J');
+function fmtSI(w, u) {
+  if (!(w > 0)) return '0 ' + u;
   const P = ['f', 'p', 'n', 'µ', 'm', '', 'k', 'M', 'G'];
   let i = clamp(Math.floor(Math.log10(w) / 3) + 5, 0, 8), v = w / 10 ** ((i - 5) * 3);
   if (+v.toPrecision(3) >= 1000 && i < 8) { i++; v /= 1000; }   // 999.7 rounds up to the next prefix, not to 1.00e+3
-  return `${v.toPrecision(3)} ${P[i]}W`;
+  return `${v.toPrecision(3)} ${P[i]}${u}`;
 }
 const MODE = {
   'A': [-2, -4], 'B+': [-1, 0], 'B+A': [-3, -4], 'B+P': [-2, -1], 'B-': [1, 0], 'B-2N': [1, -2], 'B-3N': [1, -3],
   'B-4N': [1, -4], 'B-N': [1, -1], 'EC': [-1, 0], 'EC+B+': [-1, 0], 'EC2P': [-3, -2], 'ECA': [-3, -4],
   'ECP': [-2, -1], 'IT': [0, 0], 'P': [-1, -1], '2B+': [-2, 0], '2B-': [2, 0], '2EC': [-2, 0], '2P': [-2, -2],
   // modes met only among the light nuclides (Z < 19)
-  'N': [0, -1], '2N': [0, -2], 'B+2P': [-3, -2], 'B-P': [0, -1], 'B-5N': [1, -5], 'B-6N': [1, -6], 'B-7N': [1, -7],
+  'N': [0, -1], '2N': [0, -2], 'B+2P': [-3, -2], 'B-P': [0, -1], 'B-A': [-1, -4], 'B-5N': [1, -5], 'B-6N': [1, -6], 'B-7N': [1, -7],
 };
 function pickMode(modes) {
   const w = modes.map((m) => { const r = Number(m.ratio); return Number.isFinite(r) && r > 0 ? r : 1; });
@@ -1206,6 +1233,7 @@ const COL = {
   poison: lin(0.83, 0.62, 0.92),
   dn: lin(1, 0.6, 0.2),                 // delayed neutrons and their precursors: amber
   neutron: lin(0.80, 0.94, 1.0),
+  tok: { p: lin(0.80, 0.94, 1.0).map((v) => v * 1.7), n: lin(0.50, 0.76, 1.0).map((v) => v * 1.7) },     // a prefix token: beads of the beam's own colour
   slow: lin(0.45, 0.78, 1.0),
   beta: lin(0.30, 0.76, 1.0),
   gamma: lin(1.0, 0.86, 0.35),
@@ -1329,7 +1357,6 @@ function capture(n, b) {
     focus = n; slowT = SLOW_LEN * 0.7;
     log(`${isoHTML(238, 92)} + n → ${isoHTML(239, 92)}* → ${isoHTML(239, 92)} + γ${fmtMeV(SN_U239)}`, false, 3);
   } else if (state === ST_PLAY) log(`${isoHTML(238, 92)}(n,γ)${isoHTML(239, 92)} radiative capture`);
-  if (state === ST_PLAY) score += b.observe ? 20 : 10;
 }
 function reshape(n) { n.sh = shapeOf(n.Z, n.A); deformPts(n.us, n.isP.length, n.sh, n.u); }
 const extend = (a, k) => { const b = new a.constructor(a.length + k); b.set(a); return b; };
@@ -1502,23 +1529,24 @@ function reflectFx(b) {
   }
   ship.shield = 1; ship.hx = b.x - ship.x; ship.hy = b.y - ship.y;
   SND.reflect(b.x);
-  if (state === ST_PLAY) score += 5;
 }
 // fission rate -> Cherenkov glow (heat ≈ fissions/s ÷ 0.8)
 let heat = 0, glow = 0;
-let score = 0, timeLeft = 60, chainNow = 0, chainMax = 0, fissionCount = 0, chainTimer = 0;
+let timeLeft = 60, chainNow = 0, chainMax = 0, fissionCount = 0, chainTimer = 0;
 let timeScale = 1, slowT = 0, focus = null, shake = 0, demoT = 0, spawnT = 0, firstFission = true;
 // the climax. The core is kept just below critical, so it is not criticality: it is a burst of fissions,
 // `need` of them inside `win` seconds of play. Then for six bars (174 bpm) the core is in a power EXCURSION
 // (the reactor-physics word for a rapid rise of power):
 // the music drops, fuel pours in, the ship fires freely, and everything scored counts twice.
 const CLIMAX = { need: 11, win: 2, len: 6 * 4 * 60 / 174, cool: 12 };
-let fisTimes = [], playClock = 0, climaxT = 0, climaxCool = 0, climaxScore0 = 0, hitStop = 0;
+let fisTimes = [], playClock = 0, climaxT = 0, climaxCool = 0, hitStop = 0;
 // k, the neutron multiplication factor, exactly as the original nShooter computes it (computeMultFactor):
 // S = neutrons the ship fired, F = neutrons released by fission (prompt + delayed), both over the whole run,
 // k = F / (F + S). The source neutron is not counted, as the original's white practice neutron is not.
 const kStat = { F: 0, S: 0, shown: '', t: 0 };
-const kAdd = (src, n = 1) => { if (state !== ST_PLAY) return; if (src) kStat.S += n; else kStat.F += n; };
+const kAdd = (src, n = 1) => { if (state !== ST_PLAY) return; if (src) { kStat.S += n; kWin.S += n; } else { kStat.F += n; kWin.F += n; } };
+const kWin = { F: 0, S: 0 };                         // the last few seconds only (decays, τ 3 s): the burst's own k
+const kRecent = () => (kWin.F + kWin.S > 0 ? kWin.F / (kWin.F + kWin.S) : 0);
 const kRun = () => (kStat.F + kStat.S > 0 ? kStat.F / (kStat.F + kStat.S) : 0);
 // ---- the reactor's power: the screen is a sample of the whole core ----------------------------
 // The ship is the core's neutron source: a subcritical core driven by an accelerator, P ∝ S·M with
@@ -1528,7 +1556,7 @@ const kRun = () => (kStat.F + kStat.S > 0 ? kStat.F / (kStat.F + kStat.S) : 0);
 // ranges itself up (a reading, not the beam: the fissions behind the rise are already on screen).
 const PFX = ['f', 'p', 'n', 'µ', 'm', '', 'k', 'M', 'G'], R0 = 1;
 const PWR_TAU = 1.5;                             // the meter: power over the last ~1.5 s
-let rangeI = R0, srcI = R0, pwrRate = 0, needle = 0;   // rangeI: the meter's unit; srcI: the beam; pwrRate: MeV/s on screen
+let rangeI = R0, srcI = R0, pwrRate = 0, needle = 0, needleV = 0, runPeak = 0, pulsePeak = 0;   // rangeI: the meter's unit; srcI: the beam; pwrRate: MeV/s on screen
 const wNow = () => 1000 ** (srcI - R0);
 const M_A0 = -130, M_A1 = -50, M_CX = 52, M_CY = 66, M_R = 50;   // the dial: a shallow arc, like a panel meter
 (() => {
@@ -1539,16 +1567,37 @@ const M_A0 = -130, M_A1 = -50, M_CX = 52, M_CY = 66, M_R = 50;   // the dial: a 
     const d = M_A0 + (M_A1 - M_A0) * i / 10, [x0, y0] = pt(d, M_R), [x1, y1] = pt(d, M_R - (i % 5 ? 4 : 8));
     h += `<line x1="${x0}" y1="${y0}" x2="${x1}" y2="${y1}" stroke="#dbe6ff" stroke-opacity="${i % 5 ? .35 : .6}"/>`;
   }
+  h += `<polyline id="meterZap" points="" opacity="0"/>`;
   h += `<line id="meterN" x1="${M_CX}" y1="${M_CY - M_R + 20}" x2="${M_CX}" y2="${M_CY - M_R - 3}" stroke="#9fe3ff" stroke-width="1.2" style="filter:drop-shadow(0 0 3px #5fb8ff)"/>`;
   document.getElementById('meterSvg').innerHTML = h;
 })();
+let meterRot = '', meterHot = false;
+const noise = (i, t) => { const x = Math.sin(i * 12.9898 + t * 78.233) * 43758.5453; return x - Math.floor(x); };   // looks only: not the game's dice
 function syncMeter(rdt) {
-  const v = Math.min(1.04, pwrRate * MEV_J * wNow() / 1000 ** (rangeI - 5) / 1000);
-  needle += (v - needle) * (1 - Math.exp(-rdt * 5));
+  const P = pwrRate * MEV_J * wNow();                               // the real power, W
+  runPeak = Math.max(runPeak, P); if (climaxT > 0) pulsePeak = Math.max(pulsePeak, P);
+  const v = Math.min(1.04, P / 1000 ** (rangeI - 5) / 1000);
+  // a moving-coil needle: a damped spring, so it overshoots a little and swings back
+  const h = Math.min(rdt, 0.05);
+  needleV += (110 * (v - needle) - 13 * needleV) * h; needle += needleV * h;
   if (needle > 1 && v > 1 && rangeI < PFX.length - 1) {            // over full scale: the next unit
-    rangeI++; needle /= 1000; unitPop(true);
+    rangeI++; needle /= 1000; needleV /= 1000; unitPop(true);
+    const m = $('meter'); m.classList.add('zap'); setTimeout(() => m.classList.remove('zap'), 140); SND.reflect(0);
   }
-  $('meterN').setAttribute('transform', `rotate(${(M_A0 + (M_A1 - M_A0) * needle + 90).toFixed(2)} ${M_CX} ${M_CY})`);
+  const t = performance.now() / 1000, hot = climaxT > 0;
+  const shown = needle + (hot ? (noise(1, t) - 0.5) * 0.025 : 0);  // the excursion: the needle chatters
+  const rot = `rotate(${(M_A0 + (M_A1 - M_A0) * clamp(shown, -0.02, 1.04) + 90).toFixed(1)} ${M_CX} ${M_CY})`;
+  if (rot !== meterRot) { meterRot = rot; $('meterN').setAttribute('transform', rot); }   // the DOM only when it moved
+  const z = $('meterZap');
+  if (!hot) { if (meterHot) { meterHot = false; z.setAttribute('opacity', '0'); } return; }
+  meterHot = true;
+  // and current crackles along the scale: a jagged arc that runs and flickers
+  const s0 = (t * 1.3) % 1, pts = [];
+  for (let i = 0; i <= 14; i++) {
+    const u = clamp(s0 - 0.25 + i * 0.05, 0, 1), d = (M_A0 + (M_A1 - M_A0) * u) * Math.PI / 180, r = M_R + (noise(i, t) - 0.5) * 7;
+    pts.push(`${(M_CX + r * Math.cos(d)).toFixed(1)},${(M_CY + r * Math.sin(d)).toFixed(1)}`);
+  }
+  z.setAttribute('points', pts.join(' ')); z.setAttribute('opacity', (0.45 + 0.55 * noise(99, t)).toFixed(2));
 }
 const unitTxt = () => PFX[rangeI] + 'W';
 function unitPop(up) {
@@ -1556,22 +1605,22 @@ function unitPop(up) {
   requestAnimationFrame(() => requestAnimationFrame(() => u.classList.remove('up', 'dn')));
 }
 // ---- prefix tokens: fly into one to step the source ---------------------------------------
-// how far a token may step: the chain (a chain of g generations needs k near 1: it shows what the core
-// can carry); which way: how close k is to 1, read as the multiplication M = 1/(1−k)
+// Each range asks more of the core: the multiplication M = 1/(1−k) it needs doubles per step up
+// (pW k 0.5, nW 0.75, µW 0.875, mW 0.94, W 0.97, kW 0.984, MW 0.992). How far M is past that need sets
+// the odds of an upward token and how far up it may reach; the chain (a long one needs k near 1)
+// sets how far a token may step at all, downward included.
 let tokens = [], tokenT = 0, chainHold = 0, chainHoldT = 0;
 function spawnToken() {
   const s = climaxT > 0 ? 4 : chainHold < 3 ? 1 : chainHold < 6 ? 2 : chainHold < 10 ? 3 : 4;
-  const M = 1 / (1 - Math.min(kRun(), 0.999));
-  const pUp = clamp(0.25 + 0.5 * Math.log10(M) / Math.log10(20), 0.25, 0.85);
-  let wsum = 0; for (let d = 1; d <= s; d++) wsum += 1 / d;      // the nearer step the likelier
-  let u = rnd() * wsum, d = 1; while (d < s && (u -= 1 / d) > 0) d++;
-  let up = rnd() < pUp;
+  const k = climaxT > 0 ? Math.max(kRun(), kRecent()) : kRun();   // in the excursion: the burst's own multiplication
+  const x = Math.log2(1 / (1 - Math.min(k, 0.999)) / 2 ** (rangeI - R0 + 1));   // M over what this range needs
+  let up = rnd() < clamp(0.5 + 0.2 * x, 0.1, 0.85);
+  const sm = up ? clamp(1 + Math.floor(x), 1, s) : s;
+  let wsum = 0; for (let d = 1; d <= sm; d++) wsum += 1 / d;     // the nearer step the likelier
+  let u = rnd() * wsum, d = 1; while (d < sm && (u -= 1 / d) > 0) d++;
   if (rangeI + (up ? 1 : -1) < 0 || rangeI + (up ? 1 : -1) >= PFX.length) up = !up;
   const r = clamp(rangeI + (up ? d : -d), 0, PFX.length - 1);
-  const el = document.createElement('div');
-  el.className = 'pfx'; el.textContent = PFX[r] || 'W';
-  document.body.appendChild(el);
-  tokens.push({ r, el, x: rand(-FX + 2, FX - 2), y: rand(-FY + 1.2, FY - 1.2), z: ZFAR, vz: 7, dead: false });
+  tokens.push({ r, ch: PFX[r] || 'W', x: rand(-FX + 2, FX - 2), y: rand(-FY + 1.2, FY - 1.2), z: ZFAR, vz: 7, t: 0, ph: rand(0, TAU), dead: false });
 }
 function takeToken(t) {
   t.dead = true;
@@ -1584,24 +1633,47 @@ function takeToken(t) {
 }
 function tokensStep(dt, rdt) {
   if (chainNow >= chainHold) { chainHold = chainNow; chainHoldT = 4; } else if ((chainHoldT -= rdt) <= 0) chainHold = chainNow;
-  if ((tokenT -= dt) <= 0) { tokenT = rand(5, 8); if (tokens.length < 2) spawnToken(); }
+  if ((tokenT -= dt) <= 0) { tokenT = climaxT > 0 ? rand(3, 4.5) : rand(5, 8); if (tokens.length < 2) spawnToken(); }
   for (const t of tokens) {
-    const z0 = t.z; t.z += t.vz * dt;
+    const z0 = t.z; t.z += t.vz * dt; t.t += dt;
     if (z0 < 0 && t.z >= 0 && hyp2(t.x - ship.x, t.y - ship.y) < 1.1) takeToken(t);
     else if (t.z > ZNEAR) t.dead = true;
   }
-  if (tokens.some((t) => t.dead)) tokens = tokens.filter((t) => { if (t.dead) t.el.remove(); return !t.dead; });
+  if (tokens.some((t) => t.dead)) tokens = tokens.filter((t) => !t.dead);
 }
-function placeTokens() {
+function clearTokens() { tokens = []; }
+// a token is drawn as the nuclei are: nucleon-sized beads, packed in the shape of its letter
+const glyphCache = new Map();
+function glyphPts(ch) {
+  const hit = glyphCache.get(ch);
+  if (hit) return hit;
+  const S = 96, cv = document.createElement('canvas'); cv.width = cv.height = S;
+  const g = cv.getContext('2d', { willReadFrequently: true }), font = '500 80px "Exo 2", sans-serif';
+  g.font = font; g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText(ch, S / 2, S / 2 + 4);
+  const d = g.getImageData(0, 0, S, S).data, st = 4.8, k = 1.9 / 58, p = [];
+  for (let row = 0, y = st / 2; y < S; y += st * 0.866, row++)        // hexagonal packing, like nucleons
+    for (let x = (row & 1 ? st / 2 : 0) + st / 2; x < S; x += st)
+      if (d[((y | 0) * S + (x | 0)) * 4 + 3] > 110 && p.length < NMAX * 3) p.push((x - S / 2) * k, -(y - S / 2 - 4) * k, 0);
+  const n = p.length / 3, isP = new Uint8Array(n), ph = new Float32Array(n);
+  for (let i = 0; i < n; i++) { const h = ((i + 1) * 2654435761) >>> 0; isP[i] = h >>> 31; ph[i] = (h % 6283) / 1000; p[i * 3 + 2] = ((h >>> 8) % 100 - 50) / 900; }
+  const out = { p: Float32Array.from(p), n, isP, ph };
+  glyphCache.set(ch, out);
+  return out;
+}
+document.fonts?.ready.then(() => glyphCache.clear());           // a glyph drawn before Exo 2 arrived is drawn again
+function drawTokens() {
   for (const t of tokens) {
-    const a = project(t.x, t.y, t.z), b = a && project(t.x, t.y + 1, t.z);
-    if (!b) { t.el.style.opacity = 0; continue; }
-    const sc = Math.abs(b[1] - a[1]) * 1.3 / 44;                  // about 1.3 world units tall
-    t.el.style.opacity = (smooth(ZFAR, ZFAR + 12, t.z) * (1 - smooth(0.3, ZNEAR, t.z))).toFixed(3);
-    t.el.style.transform = `translate(${a[0].toFixed(1)}px, ${a[1].toFixed(1)}px) translate(-50%, -50%) scale(${sc.toFixed(3)})`;
+    const g = glyphPts(t.ch), yaw = 0.3 * Math.sin(t.t * 0.8 + t.ph), cy = Math.cos(yaw), sy = Math.sin(yaw);
+    for (let i = 0; i < g.n; i++) {
+      const x = g.p[i * 3], y = g.p[i * 3 + 1], z = g.p[i * 3 + 2];
+      _pts[i * 3] = cy * x + sy * z; _pts[i * 3 + 1] = y; _pts[i * 3 + 2] = -sy * x + cy * z;
+    }
+    const fade = smooth(ZFAR + 3, ZFAR + 12, t.z) * smooth(1.2, 3.5, hyp3(t.x - cam.eye[0], t.y - cam.eye[1], t.z - cam.eye[2]));
+    drawCluster(t.x, t.y, t.z, _pts, g.isP, g.n, NUCLEON_S, COL.tok, fade, null, null, 0.01, t.t, g.ph);
+    ball(t.x, t.y, t.z, 1.1, COL.slow, 0.14 * fade, 1, 0.45);           // a faint halo, as a nucleus has
   }
 }
-function clearTokens() { for (const t of tokens) t.el.remove(); tokens = []; }
 // the run opens with one source neutron (as from a startup source: spontaneous fission, (α,n)) flying out
 // of the core straight at the ship, from just deep enough that it reaches the ship through a clear lane;
 // the ship's field turns it back into the core: the first lesson, given before the first shot.
@@ -1627,7 +1699,7 @@ function sourceNeutron() {
   floatTag('<i>SOURCE</i>n', 'src', x0, y0, z0);
 }
 function startClimax() {
-  climaxT = CLIMAX.len; climaxScore0 = score; hitStop = 0.42;
+  climaxT = CLIMAX.len; hitStop = 0.42; pulsePeak = 0; pulseE0 = eTotal(); pulseF0 = fissionCount; tokenT = Math.min(tokenT, 1.2);
   flashAmt = Math.max(flashAmt, 0.3); shake = Math.max(shake, 0.28);
   ring(ship.x, ship.y, -6, [0, 0, 1], COL.cher, 4, 9, 0.9);
   ring(0, 0, -22, [0, 0, 1], COL.white, 2.5, 20, 1.3);
@@ -1635,11 +1707,12 @@ function startClimax() {
   banner('EXCURSION', `POWER EXCURSION${'\u2003'}${fisTimes.length} FISSIONS IN ${CLIMAX.win} s`);
   document.body.classList.add('climax');
 }
+// the pulse is summed up as a pulsed reactor reports one (NSRR, TRIGA): its peak power and the energy it set free
+let pulseE0 = 0, pulseF0 = 0;
 function endClimax() {
-  const bonus = Math.max(0, score - climaxScore0);       // everything earned in the excursion counts twice
-  score += bonus; climaxT = 0; climaxCool = CLIMAX.cool;
+  climaxT = 0; climaxCool = CLIMAX.cool;
   document.body.classList.remove('climax');
-  banner(`+${bonus.toLocaleString()}`, 'EXCURSION ×2', 'small');
+  if (state === ST_PLAY) banner(`PEAK ${fmtW(pulsePeak)}`, `BURST ${fmtJ((eTotal() - pulseE0) * MEV_J)}${'\u2003'}${fissionCount - pulseF0} FISSIONS`, 'small');
 }
 
 // =====================================================================
@@ -1708,8 +1781,7 @@ function absorbIn(zn, b) {
   b.dead = true; zn.live--; linFate(b, zn.kind === 'B10' ? 'B' : 'C');
   if (zn.kind === 'B10') b10Capture(best, b); else cdCapture(best, b);
   if (zn.live <= 0 && state === ST_PLAY) {
-    score += 300;
-    floatTag(`<i>BURNED OUT</i>+300`, 'bred', zn.x, zn.y, zn.z);
+    floatTag(`<i>BURNED OUT</i>${isoHTML(10, 5)}`, 'bred', zn.x, zn.y, zn.z);
   }
   return true;
 }
@@ -1729,7 +1801,6 @@ function b10Capture(a, b) {
   flash(a.x, a.y, a.z, 0.3, COL.B10.halo, 2.2, 0.25);
   SND.absorb(a.x, 0);
   if (state === ST_PLAY) {
-    score += 15;
     log(`${isoHTML(10, 5)}(n,α)${isoHTML(7, 3)}${ex ? '*' : ''}${fmtMeV(Q)}${ex ? ' γ 478 keV' : ''}`);
   }
 }
@@ -1751,7 +1822,6 @@ function cdCapture(a, b) {
   flash(a.x, a.y, a.z, 0.35, COL.CD.halo, 2.2, 0.2);
   SND.absorb(a.x, 1);
   if (state === ST_PLAY) {
-    score += 10;
     log(`${isoHTML(113, 48)}(n,γ)${isoHTML(114, 48)}${fmtMeV(sn / 1000)}`);
   }
 }
@@ -1861,9 +1931,11 @@ function startFission(nu, n) {
   else { discover(92, 235, nu.x, nu.y, nu.z); discover(92, 236, nu.x, nu.y, nu.z); }
   const table = pickTable(TABLES[nu.type === 'PU' ? 'PU' : 'U235'], n.speed);
   unseenFissions(table);
-  const nTot = sampleNu(table.dist);
+  let nTot = sampleNu(table.dist);
   let [h, l] = pickPair(table, nTot);
   if (h.A < l.A) [h, l] = [l, h];
+  const ts = ternSplit(table, h, l, nTot), lcp = ts.lcp;
+  if (lcp) { h = ts.h; l = ts.l; nTot = ts.nu; }
   const wH = nuHeavy(h.A), wL = nuLight(l.A);
   let nuH = 0, nuL = 0;
   for (let i = 0; i < nTot; i++) (rnd() < wL / (wL + wH)) ? nuL++ : nuH++;
@@ -1917,31 +1989,29 @@ function startFission(nu, n) {
     uf[i * 3] = x; uf[i * 3 + 1] = y; uf[i * 3 + 2] = z;
   }
   const ev = { x: nu.x, y: nu.y, z: nu.z, vz: nu.vz, type: nu.type, axis, p0, uf, side, isP, N,
-               R, RH, RL, D0, D1, AH, AL, Ac, h, l, nuH, nuL, gen: n.gen, t: 0, observe: n.observe, ph,
-               Zc: table.Zc, Acomp: table.Ac };
+               R, RH, RL, D0, D1, AH, AL, Ac, h, l, lcp, nuH, nuL, gen: n.gen, t: 0, observe: n.observe, ph };
   fissions.push(ev);
   { const pn = n.par >= 0 ? LIN[n.par] : null;
     ev.fid = linNode({ k: 'fis', p: pn ? n.par : -1, g: pn ? pn.g + 1 : 1, t: playClock, fu: nu.type === 'PU' ? 'P' : 'U',
-                       h: h.Z * 1000 + h.A, l: l.Z * 1000 + l.A, nu: nTot, d: !!n.delayed, ex: climaxT > 0, o: !!n.observe }); }
+                       h: h.Z * 1000 + h.A, l: l.Z * 1000 + l.A, tp: lcp ? lcp.Z * 1000 + lcp.A : 0, nu: nTot, d: !!n.delayed, ex: climaxT > 0, o: !!n.observe }); }
   if (state === ST_PLAY) fisTimes.push(playClock);
   kAdd(false, nTot);
   fissionCount++; heat += 1; SND.hit(n.gen, nu.x);
   // chain bookkeeping: generation of the neutron that caused it
   chainNow = Math.max(chainNow, n.gen + 1); chainMax = Math.max(chainMax, chainNow); chainTimer = 2.5;
-  if (state === ST_PLAY) score += Math.round(100 * (1 + 0.5 * n.gen) * (n.delayed ? 2 : 1));
   ship.power = Math.min(1, ship.power + 0.06);
   flash(nu.x, nu.y, nu.z, 0.22, COL.white, 2.5, 0.15);
   // one line, nothing more
   const parent = nu.type === 'PU' ? isoHTML(239, 94) : isoHTML(235, 92);
-  const prods = `${isoHTML(h.A, h.Z)} + ${isoHTML(l.A, l.Z)}${nTot ? ` + ${nTot}n` : ''}`;
+  const prods = `${isoHTML(h.A, h.Z)} + ${isoHTML(l.A, l.Z)}${lcp ? ` + ${isoHTML(lcp.A, lcp.Z)}` : ''}${nTot ? ` + ${nTot}n` : ''}`;
   // Q from the mass defect: target + n -> heavy + light + ν n (ground states)
-  const qF = qOf([[table.Zc, table.Ac - 1, 1], [0, 1, 1], [h.Z, h.A, -1], [l.Z, l.A, -1], [0, 1, -nTot]]);
+  const qF = qOf([[table.Zc, table.Ac - 1, 1], [0, 1, 1], [h.Z, h.A, -1], [l.Z, l.A, -1], [0, 1, -nTot]].concat(lcp ? [[lcp.Z, lcp.A, -1]] : []));
   eAdd(qF);
   if (n.observe || (state === ST_TITLE && firstFission)) {
     log(`${parent} + n → ${isoHTML(table.Ac, table.Zc)}* → ${prods}${fmtMeV(qF)}`, false, 3.4);
     focus = ev; slowT = SLOW_LEN;
   } else if (state === ST_PLAY) {
-    log(`${parent} → ${prods}${fmtMeV(qF)}`);
+    log(`${lcp ? 'TERNARY\u2003' : ''}${parent} → ${prods}${fmtMeV(qF)}`, !!lcp, lcp ? 3.4 : 2.2);
   }
   firstFission = false;
 }
@@ -1979,6 +2049,37 @@ function fissionShape(ev, out) {
   }
 }
 const shapeBuf = new Float32Array(NMAX * 3);
+// the third nucleus leaves the neck at right angles to the split, at ~2 MeV per unit of charge more than
+// its own Coulomb push (⁴He ~16 MeV, ²⁰O ~22 MeV)
+function emitTernary(ev, x, y, z) {
+  const { Z, A } = ev.lcp, ax = ev.axis;
+  let d = randDir(); const k = dot3(d, ax);
+  d = norm3([d[0] - k * ax[0], d[1] - k * ax[1], d[2] - k * ax[2]]);
+  const E = clamp(8 + 2.2 * Z, 8, 28), v = 4.5 * Math.sqrt(E / 5) * Math.sqrt(4 / A);
+  const e = DECAY.get(Z * 1000 + A);
+  if (e && e.hl !== 'S' && e.modes.length) lcpFrag(ev, Z, A, x, y, z, d, v);   // radioactive: it decays like a fragment
+  else if (A === 4) addPart({ k: 'alpha', x, y, z, vx: 0, vy: 0, vz: 0, d, v, s0: TET.map((t) => t.slice()), ax: randDir(), age: 0, life: 0.8 });
+  else addPart({ k: 'ion', Z, A, x, y, z, vx: d[0] * v, vy: d[1] * v, vz: d[2] * v, ax: randDir(), age: 0, life: 0.9 });
+  discover(Z, A, x, y, z);
+}
+// the third particle as a small fragment of its own: its decays, and any delayed neutron, belong to this fission
+function lcpFrag(ev, Z, A, x, y, z, d, v) {
+  const n = A, us = ballPoints(n), ideal = new Float32Array(n * 3), isP = new Uint8Array(n), R = NUC_R * Math.cbrt(A / 236);
+  for (let i = 0; i < Z; i++) isP[Math.floor(i * n / Z)] = 1;
+  const fax = d.slice(), sh = shapeOf(Z, A), flip = sh.b[1] < 0 ? -1 : 1;
+  deformPts(us, n, sh, ideal, fax, flip);
+  for (let j = 0; j < n * 3; j++) ideal[j] *= R;
+  const f = {
+    z: Z, a: A, x, y, zz: z, vx: d[0] * v, vy: d[1] * v, vz: d[2] * v + ev.vz, R, n, off0: ideal.slice(), ideal, isP,
+    gone: new Uint8Array(n), fl: new Float32Array(n), dir: fax.slice(),
+    spinAx: randDir(), spinW: rand(6, 10), spinA: 0, rot: axisAngle([0, 1, 0], 0), off: ideal.slice(), age: 0, heat: 0.6,
+    prompt: [], gammas: [], gen: ev.gen, fid: ev.fid, timer: 0, mode: null, done: false, poison: false, fade: 1, observe: ev.observe,
+    us, fax, flip, prevIdeal: null, shT: 1,
+  };
+  armDecay(f, 0.5);
+  if (frags.length > 44) { const k = frags.findIndex((g) => !g.poison); frags.splice(k >= 0 ? k : 0, 1); }
+  frags.push(f);
+}
 function scission(ev) {
   SND.split(ev.x);
   fissionShape(ev, shapeBuf);
@@ -1988,10 +2089,11 @@ function scission(ev) {
   // the neck snaps: the brightest moment of the whole event
   flash(nx, ny, nz, 0.3, lin(1, 0.9, 0.75), 6, 0.16);
   ring(nx, ny, nz, a, lin(1, 0.85, 0.6), 3.2, 3.4, 0.55);
+  if (ev.lcp) emitTernary(ev, nx, ny, nz);
   shake = Math.max(shake, ev.observe ? 0.05 : 0.11);
   flashAmt = Math.max(flashAmt, 0.025);
   for (const sd of [0, 1]) {
-    const nuc = sd ? ev.l : ev.h, A = sd ? ev.AL : ev.AH, Rs = sd ? ev.RL : ev.RH, c = sd ? cL : cH;
+    const nuc = sd ? ev.l : ev.h, Rs = sd ? ev.RL : ev.RH, c = sd ? cL : cH;
     const ids = [];
     for (let i = 0; i < ev.N; i++) if (ev.side[i] === sd) ids.push(i);
     const n = ids.length, off0 = new Float32Array(n * 3), ideal = new Float32Array(n * 3), isP = new Uint8Array(n);
@@ -2088,6 +2190,28 @@ function pickNucleon(f, proton) {
   for (let j = 0; j < f.n; j++) if (!f.gone[j] && f.isP[j] === (proton ? 1 : 0)) c.push(j);
   return c.length ? c[(rnd() * c.length) | 0] : -1;
 }
+// EC or β⁺ where the data gives only "EC+B+": allowed-shape phase spaces. β⁺ needs Q > 2mₑc²; its Fermi
+// integral (positron, nonrelativistic Fermi function) against K+L capture, (π/2)q²·4(αZ)³ times a factor
+// for the relativistic density at the nucleus fitted to 11C, 13N, 18F, 64Cu and 68Ga (within a few %).
+const ecPlusMemo = new Map();
+function ecPlus(z, a) {
+  const key = z * 1000 + a; let r = ecPlusMemo.get(key);
+  if (r !== undefined) return r;
+  const Q = qOf([[z, a, 1], [z - 1, a, -1]]);
+  if (Q === null) r = 1 / (1 + (z / 40) ** 3);
+  else if (Q <= ME2 / 1000) r = 0;
+  else {
+    const W0 = 1 + (Q - ME2 / 1000) / 0.51099895, al = 1 / 137.036; let fb = 0;
+    for (let i = 0; i < 24; i++) {
+      const W = 1 + (W0 - 1) * (i + 0.5) / 24, p = Math.sqrt(W * W - 1), x = -2 * Math.PI * al * (z - 1) * W / p;
+      fb += p * W * (W0 - W) ** 2 * x / Math.expm1(x);
+    }
+    fb *= (W0 - 1) / 24;
+    const q = Q / 0.51099895, fec = Math.PI / 2 * q * q * 4.8 * (al * z) ** 3 * (1 + (z / 14.3) ** 2.16);
+    r = fb / (fb + fec);
+  }
+  ecPlusMemo.set(key, r); return r;
+}
 function decayStep(f) {
   const mode = f.mode, eff = MODE[mode];
   if (!eff || (eff[0] === 0 && eff[1] === 0)) {         // IT: a gamma, same nuclide; the chain stops here
@@ -2095,42 +2219,50 @@ function decayStep(f) {
   }
   const [dz, da] = eff, pz = f.z, pa = f.a;
   let pos = false;
-  // the nucleon that changes identity lights up
-  if (dz > 0) {                                         // beta-minus: a neutron becomes a proton
-    let j = pickNucleon(f, false);
-    for (let t = 0; t < 4 && f.dnJ && f.dnJ.includes(j); t++) j = pickNucleon(f, false);
-    if (j >= 0) { f.isP[j] = 1; f.fl[j] = 1; }
-    emitBeta(f.x, f.y, f.zz, -1, betaQ(pz, pa, -1), pz + 1);
-  } else if (mode.includes('A')) {                      // alpha: 2p2n leave together
+  // the weak part first: each beta or capture turns one nucleon over, and that nucleon lights up
+  const w = mode.replace(/^2/, ''), nW = /^(B|EC)/.test(w) ? (mode[0] === '2' ? 2 : 1) : 0, minus = w.startsWith('B-');
+  const Qw = nW === 2 ? (decayQ(pz, pa, mode) ?? 0) / 2 : null;     // double beta: one step alone may be closed
+  for (let i = 0; i < nW; i++) {
+    const zi = pz + (minus ? i : -i);
+    let j = pickNucleon(f, !minus);
+    for (let t = 0; minus && t < 4 && f.dnJ && f.dnJ.includes(j); t++) j = pickNucleon(f, false);
+    if (j >= 0) { f.isP[j] = minus ? 1 : 0; f.fl[j] = 1; }
+    if (minus) { emitBeta(f.x, f.y, f.zz, -1, Qw ?? betaQ(pz, pa, -1), zi + 1); continue; }
+    const pPlus = w.startsWith('B+') ? 1 : w === 'EC+B+' ? ecPlus(pz, pa) : 0;
+    if (rnd() < pPlus) { emitBeta(f.x, f.y, f.zz, +1, Qw ?? betaQ(pz, pa, 1), zi - 1); pos = true; }
+    else { emitNu(f.x, f.y, f.zz); emitXray(f.x, f.y, f.zz, zi - 1); }
+  }
+  const zw = pz + (minus ? nW : -nW);                   // the intermediate nucleus that emits the particles
+  if (mode.includes('A')) {                             // alpha: 2p2n leave together
     const picked = [];
     for (const pr of [true, true, false, false]) { const j = pickNucleon(f, pr); if (j >= 0) { f.gone[j] = 1; picked.push(j); } }
-    emitAlpha(f, picked, decayQ(pz, pa, 'A'));
-  } else if (dz < 0) {                                  // EC / beta-plus: a proton becomes a neutron
+    emitAlpha(f, picked, decayQ(zw, pa, 'A'));
+  }
+  for (let i = /2P$/.test(mode) ? 2 : /P$/.test(mode) ? 1 : 0; i > 0; i--) {   // protons: one nucleon each, out
     const j = pickNucleon(f, true);
-    if (j >= 0) { f.isP[j] = 0; f.fl[j] = 1; }
-    // "EC+B+" has no split in the data: beta-plus wins at low Z, capture at high Z (rough)
-    const pPlus = mode.includes('EC') ? (mode.includes('B+') ? 1 / (1 + (pz / 40) ** 3) : 0) : 1;
-    if (rnd() < pPlus) { emitBeta(f.x, f.y, f.zz, +1, betaQ(pz, pa, 1), pz - 1); pos = true; }
-    else { emitNu(f.x, f.y, f.zz); emitXray(f.x, f.y, f.zz, pz - 1); }
+    if (j >= 0) { f.gone[j] = 1; fragWorldPos(f, j, _p); } else { _p[0] = f.x; _p[1] = f.y; _p[2] = f.zz; }
+    const d = randDir(), v = 7;
+    addPart({ k: 'ion', Z: 1, A: 1, x: _p[0], y: _p[1], z: _p[2], vx: d[0] * v, vy: d[1] * v, vz: d[2] * v, ax: randDir(), age: 0, life: 0.9 });
+    discover(1, 1, _p[0], _p[1], _p[2]);
   }
   eAdd(decayQ(pz, pa, mode, pos));
   // gamma lines of the parent, if ICRP-107 lists any
   const g = GIDX.get(pz * 1000 + pa);
   if (g !== undefined) for (let i = g >> 3, e = i + (g & 7); i < e; i++) if (rnd() * 100 < GL[i * 2 + 1]) emitGamma(f.x, f.y, f.zz, 0.8, GL[i * 2]);
   // delayed neutrons: beta decay leaves the daughter above its neutron separation energy
-  if (mode.startsWith('B-') && mode.endsWith('N')) {
-    const k = mode === 'B-N' ? 1 : +mode[2];
+  if (/N$/.test(mode)) {                                 // β-delayed (B-N … B-7N), or straight out (N, 2N)
+    const k = mode === 'B-N' || mode === 'N' ? 1 : mode === '2N' ? 2 : +mode[2];
     for (let i = 0; i < k; i++) {
       const q = f.dnJ && f.dnJ[i];
       const j = q !== undefined && q !== null && !f.gone[q] && !f.isP[q] ? q : pickNucleon(f, false);
       if (j >= 0) { f.gone[j] = 1; fragWorldPos(f, j, _p); } else { _p[0] = f.x; _p[1] = f.y; _p[2] = f.zz; }
       const d = randDir();
-      addNeutron(_p[0], _p[1], _p[2], d[0], d[1], d[2], V_FAST * 0.35, f.gen + 1, { delayed: true, par: f.fid ?? -1 }); kAdd(false);
+      addNeutron(_p[0], _p[1], _p[2], d[0], d[1], d[2], V_FAST * 0.35, f.gen + 1, { delayed: minus, par: f.fid ?? -1 }); kAdd(false);
     }
     ring(f.x, f.y, f.zz, randDir(), COL.dn, 2.4, 1.1, 0.5);
     flash(f.x, f.y, f.zz, 0.25, COL.dn, 2.5, 0.18);
     f.dnJ = null;
-    log(`delayed n ${isoHTML(pa, pz)} T½ ${fmtHL(f.hl)}${fmtMeV(decayQ(pz, pa, mode))}`, true, 3);
+    if (minus) log(`delayed n ${isoHTML(pa, pz)} T½ ${fmtHL(f.hl)}${fmtMeV(decayQ(pz, pa, mode))}`, true, 3);
   }
   f.z += dz; f.a += da;
   discover(f.z, f.a, f.x, f.y, f.zz);
@@ -2213,6 +2345,7 @@ function update(rdt) {
   if (state === ST_PLAY) {
     playClock += dt;
     pwrRate *= Math.exp(-dt / PWR_TAU);
+    { const d = Math.exp(-dt / 3); kWin.F *= d; kWin.S *= d; }
     tokensStep(dt, rdt);
     while (fisTimes.length && fisTimes[0] < playClock - CLIMAX.win) fisTimes.shift();
     if (sourceT > 0 && (sourceT -= rdt) <= 0) sourceNeutron();
@@ -2287,7 +2420,6 @@ function update(rdt) {
           n.type = 'PU'; n.Z = 94; n.A = 239; n.timer = 0; discover(94, 239, n.x, n.y, n.z); reshape(n);
           flash(n.x, n.y, n.z, 0.6, COL.PU.halo, 2.5, 0.3);
           if (state === ST_PLAY) {
-            score += 50;
             log(`BREEDING fertile ${isoHTML(238, 92)} → fissile ${isoHTML(239, 94)} ${isoHTML(239, 93)} β⁻ decay`, false, 3);
             floatTag(`<i>BREEDING</i>${isoHTML(239, 94)}`, 'bred', n.x, n.y, n.z);
           }
@@ -2484,6 +2616,7 @@ function buildScene() {
           col.halo[0] * hk, col.halo[1] * hk, col.halo[2] * hk, 0.3 * fade, 1);
   }
 
+  drawTokens();
   drawZones(now);
 
   for (const ev of fissions) {
@@ -2695,10 +2828,110 @@ function hlHeight(hl) {
   if (!Number.isFinite(s)) return 0.06;
   return clamp((Math.log10(s) + 4) / 24, 0.04, 0.94);
 }
+for (const k in TERN) {                                  // per fission
+  const t = TERN[k];
+  t.y = t.y.filter(([z, a]) => DECAY.has(z * 1000 + a));
+  t.pf = t.y.map(([, , y]) => y * t.lra / 1e4);
+}
+// Which fragment pays for the ternary particle, after the extended Halpern model (Köster, eq. 1.3.17-19): the
+// cost of a ternary over a binary scission is the particle's separation energy from that fragment plus the
+// change in Coulomb energy with the particle sat in the neck, and a channel is weighted exp(−ΔE/T). The
+// binding the particle took is excitation the fragments no longer have: the donor keeps the neutrons it
+// would have spent it on (S_n + ~1.3 MeV each). The particle's own yield stays the measured one.
+const EPS_N = 1.3, ternMass = (z, a) => z === 2 && a === 4 ? DHE : z === 1 && a === 1 ? DH : dM(z, a);
+const tc = { w: 0, m: 0 }, CBRT = Float32Array.from({ length: 260 }, (_, a) => Math.cbrt(a));
+const tb = { S: NaN, m: 0 };
+function ternBind(zD, aD, z, a) {                            // S (MeV) to free the particle from the donor; neutrons kept (uncapped)
+  tb.S = NaN; tb.m = 0;
+  const zR = zD - z, aR = aD - a; if (zR < 1 || aR <= zR) return tb;
+  const mD = dM(zD, aD), mT = ternMass(z, a); let m0 = dM(zR, aR);
+  if (mD === undefined || mT === undefined || m0 === undefined) return tb;
+  const S = (m0 + mT - mD) / 1000; let E = S, m = 0;
+  while (m < 8 && DECAY.has(zR * 1000 + aR + m + 1)) {
+    const m1 = dM(zR, aR + m + 1); if (m1 === undefined) break;
+    const c = (m0 + DN - m1) / 1000 + EPS_N; if (E < c / 2) break;
+    E -= c; m0 = m1; m++;
+  }
+  tb.S = S; tb.m = m; return tb;
+}
+function ternChan(zD, aD, aO, z, a, nMax, T, S = NaN, mF = 0) {   // donor (zD, aD), other fragment of mass aO; zO = ZC − zD
+  tc.w = 0; tc.m = 0;
+  if (S !== S) { ternBind(zD, aD, z, a); S = tb.S; mF = tb.m; if (S !== S) return tc; }
+  const zR = zD - z, aR = aD - a, m = Math.min(mF, nMax);
+  if (!REACH.has(zR * 1000 + aR + m)) return tc;           // the chart's reachable set stays closed
+  const zO = TZC - zD, d = 0.6 * (CBRT[aD] + CBRT[aO] + 2 * CBRT[a]), u = a / aR;
+  const dV = 1.44 * (zO * z / d + z * zR / (d * (1 + u)) + zO * zR / (d * (2 + u)) - zO * zD / (2 * d));
+  tc.w = Math.exp(-(S + dV) / T); tc.m = m; return tc;
+}
+let TZC = 92;
+// a binary pair (h heavy, l light, nu neutrons) turned ternary, or not: one draw against the channels of this pair
+function ternSplit(t, h, l, nu) {
+  const tt = ternTab(t), tn = tt.tn; let r = rnd();
+  for (let i = 0; i < tn.y.length; i++) {
+    if (!(tt.W[i] > 0)) continue;
+    const [z, a] = tn.y[i];
+    for (let d = 0; d < 2; d++) {
+      const D = d ? l : h, c = ternChan(D.Z, D.A, (d ? h : l).A, z, a, nu, tt.T);
+      if (c.w > 0 && (r -= tn.pf[i] * c.w / tt.W[i]) < 0) {
+        const R = { Z: D.Z - z, A: D.A - a + c.m }, o = d ? h : l;
+        return { lcp: { Z: z, A: a }, h: R.A > o.A ? R : o, l: R.A > o.A ? o : R, nu: nu - c.m };
+      }
+    }
+  }
+  return { lcp: null };
+}
+// per yield table, once: the mean channel weight over its binary pairs (so each particle keeps its measured
+// yield) and what ternary fission does to the expected products: donor out, remnant and particle in
+function ternTab(t) {
+  while (!ternStep(t));
+  TZC = t.Zc; return t.tern;
+}
+let ternQ = null;                                            // pair-partner scratch, shared
+function ternStep(t) {                                       // one neutron number at a time, so it can run in idle slices
+  TZC = t.Zc;
+  if (!t.tern) {
+    const tn = TERN[t.Zc === 94 ? 'PU' : 'U235'], NT = tn.y.length;
+    t.tern = { tn, T: t.Zc === 94 ? 1.4 : 1.3, W: new Float64Array(NT), acc: new Float32Array(NT * RK.length), k: 0,
+               bS: new Float32Array(YN * NT).fill(NaN), bM: new Int8Array(YN * NT).fill(-1) };   // binding per (row, particle), while building
+  }
+  const tt = t.tern; if (tt.k >= t.dist.length) return true;
+  const { tn, T, W, acc, bS, bM } = tt, NT = tn.y.length, RKn = RK.length, k = tt.k++;
+  const q = ternQ ??= new Int32Array(YN);                    // per particle: donors out, remnants in (acc)
+  {
+    const pk = t.dist[k]; if (!(pk > 0)) return tt.k >= t.dist.length;
+    let Zk = 0;
+    for (let p = 0; p < YN; p++) {
+      q[p] = -1; if (!(t.y[p] > 0)) continue;
+      const j = YIDX.get((t.Ac - k - YA[p]) * 1000 + t.Zc - YZ[p]);
+      if (j !== undefined && t.y[j] > 0) { q[p] = j; Zk += t.y[p]; }
+    }
+    for (let p = 0; p < YN; p++) {
+      if (q[p] < 0) continue;
+      const pi = pk * t.y[p] / Zk;
+      for (let d = 0; d < 2; d++) {
+        const D = d ? q[p] : p, O = d ? p : q[p];
+        const zD = YZ[D], aD = YA[D], jd = RIX.get(zD * 1000 + aD);
+        for (let i = 0, b = D * NT; i < NT; i++, b++) {
+          const z = tn.y[i][0], a = tn.y[i][1];
+          if (bM[b] < 0) { ternBind(zD, aD, z, a); bS[b] = tb.S; bM[b] = tb.m; }
+          if (bS[b] !== bS[b]) continue;
+          const c = ternChan(zD, aD, YA[O], z, a, k, T, bS[b], bM[b]);
+          if (!(c.w > 0)) continue;
+          const w = pi * c.w, jr = RIX.get((zD - z) * 1000 + aD - a + c.m); W[i] += w;
+          if (jd !== undefined) acc[i * RKn + jd] -= w;
+          if (jr !== undefined) acc[i * RKn + jr] += w;
+        }
+      }
+    }
+  }
+  if (tt.k < t.dist.length) return false;
+  tt.bS = tt.bM = null; return true;
+}
 // everything a fission in this game can reach: any fragment with a nonzero yield, and its daughters
 const REACH = (() => {
   const seen = new Set(), q = [92239, 93239, 94239];
   for (const k in TABLES) for (const t of TABLES[k]) for (let i = 0; i < YN; i++) if (t.y[i] > 0) q.push(YZ[i] * 1000 + YA[i]);
+  for (const k in TERN) for (const [z, a] of TERN[k].y) q.push(z * 1000 + a);
   while (q.length) {
     const k = q.pop();
     if (seen.has(k) || !DECAY.has(k)) continue;
@@ -2720,28 +2953,39 @@ const REACH = (() => {
 // run, E = −ln u: the first event of a Poisson process, exactly as if each of those fissions were drawn.
 // The family tree on the result screen keeps only what happened on screen.
 const RK = [...REACH].filter((k) => DECAY.has(k)), RIX = new Map(RK.map((k, i) => [k, i]));
-let RORD = null, RKIDS = null;
+let RORD = null, KO = null, KD = null, KW = null;          // decay branching, flat: the daughters of j are KD/KW[KO[j]..KO[j+1])
 function cumYield(t) {
   if (t.cy) return t.cy;
   if (!RORD) {
-    RKIDS = RK.map((k) => {                       // the branching as the game's own decays draw it (pickMode)
+    const d = [], w = [];
+    KO = new Int32Array(RK.length + 1);
+    RK.forEach((k, j) => {                        // the branching as the game's own decays draw it (pickMode)
+      KO[j] = d.length;
       const e = DECAY.get(k);
-      if (e.hl === 'S' || k === 94239 || !e.modes) return [];
+      if (e.hl === 'S' || k === 94239 || !e.modes) return;
       const ms = e.modes.filter((m) => { const f = MODE[m.mode]; return f && (f[0] || f[1]); });
-      const w = ms.map((m) => { const r = Number(m.ratio); return Number.isFinite(r) && r > 0 ? r : 1; }), sw = w.reduce((a, b) => a + b, 0);
-      const out = [];
-      ms.forEach((m, i) => { const f = MODE[m.mode], d = RIX.get(k + f[0] * 1000 + f[1]); if (d !== undefined) out.push([d, w[i] / sw]); });
-      return out;
+      const ws = ms.map((m) => { const r = Number(m.ratio); return Number.isFinite(r) && r > 0 ? r : 1; }), sw = ws.reduce((a, b) => a + b, 0);
+      ms.forEach((m, i) => { const f = MODE[m.mode], q = RIX.get(k + f[0] * 1000 + f[1]); if (q !== undefined) { d.push(q); w.push(ws[i] / sw); } });
     });
+    KO[RK.length] = d.length; KD = Int32Array.from(d); KW = Float32Array.from(w);
     const deg = new Int32Array(RK.length), q = [];
-    for (const ks of RKIDS) for (const [d] of ks) deg[d]++;
+    for (const x of KD) deg[x]++;
     deg.forEach((v, i) => { if (!v) q.push(i); });
-    RORD = [];
-    while (q.length) { const j = q.pop(); RORD.push(j); for (const [d] of RKIDS[j]) if (--deg[d] === 0) q.push(d); }
+    RORD = new Int32Array(RK.length); let n = 0;
+    while (q.length) { const j = q.pop(); RORD[n++] = j; for (let i = KO[j]; i < KO[j + 1]; i++) if (--deg[KD[i]] === 0) q.push(KD[i]); }
+    RORD = RORD.subarray(0, n);
   }
-  const c = new Float64Array(RK.length), f = 2 / t.tot;          // two fragments per fission
+  const c = new Float32Array(RK.length), f = 2 / t.tot;          // two fragments per fission
   for (let i = 0; i < YN; i++) { const j = RIX.get(YZ[i] * 1000 + YA[i]); if (j !== undefined && t.y[i] > 0) c[j] += t.y[i] * f; }
-  for (const j of RORD) if (c[j] > 0) for (const [d, w] of RKIDS[j]) c[d] += c[j] * w;
+  const tt = ternTab(t), mv = tt.acc, tn = tt.tn;            // ternary: the particle in, its donor swapped for the remnant
+  tn.y.forEach(([z, a], i) => { const j = RIX.get(z * 1000 + a); if (j !== undefined && tt.W[i] > 0) c[j] += tn.pf[i]; });
+  for (let i = 0, n = c.length; i < tn.y.length; i++) if (tt.W[i] > 0) {
+    const f = tn.pf[i] / tt.W[i];
+    for (let j = 0; j < n; j++) c[j] += f * mv[i * n + j];
+  }
+  for (let j = 0; j < c.length; j++) if (c[j] < 0) c[j] = 0;
+  tt.acc = null;                                               // folded in; the screen needs only W
+  for (const j of RORD) if (c[j] > 0) for (let i = KO[j]; i < KO[j + 1]; i++) c[KD[i]] += c[j] * KW[i];
   return (t.cy = c);
 }
 const LAM = new Float64Array(RK.length), LAM0 = new Float64Array(RK.length), THR = new Float64Array(RK.length).fill(-1);
@@ -2761,6 +3005,10 @@ function unseenFissions(t) {
     runNuclides.add(k); runNew.add(k); announceNew(k);
   }
 }
+// the six tables' ternary channels and expected yields, worked out in idle slices before anyone plays
+{ const q = [...TABLES.U235, ...TABLES.PU], idle = window.requestIdleCallback ? (f) => requestIdleCallback(f, { timeout: 120 }) : (f) => setTimeout(f, 30);
+  const step = () => { const t = q[0]; if (!t) return; if (ternStep(t)) { cumYield(t); q.shift(); } idle(step); };
+  setTimeout(step, 1200); }
 function settleUnseen() {                         // the run's expected counts join the record
   for (let j = 0; j < RK.length; j++) {
     const d = LAM[j] - LAM0[j];
@@ -2812,11 +3060,45 @@ function openChart() {
   const touch = matchMedia('(pointer: coarse)').matches;
   $('chartBtn').textContent = state === ST_OVER ? (touch ? 'AGAIN' : 'AGAIN Space') : (touch ? 'BACK' : 'BACK Esc');
   $('chartBtn').classList.remove('off'); $('viewBtn').classList.remove('off');
+  syncFound();
+  setInfo(''); chartSelect(-1);
+  if (state === ST_OVER) treeShow(); else treeHide();
+}
+function syncFound() {
   let f = 0;
   for (const k of discovered.keys()) if (REACH.has(k)) f++;
   $('vFound').innerHTML = `${f}<small style="font-size:12px;opacity:.5"> / ${REACH.size}</small>`;
-  setInfo(''); chartSelect(-1);
-  if (state === ST_OVER) treeShow(); else treeHide();
+}
+// SCRAM: hold it to forget every find (as in the original nShooter); let go early and nothing happens
+function resetDiscoveries() {
+  discovered.clear(); runNew.clear(); runNuclides.clear(); cellFlash.clear();
+  try { localStorage.removeItem(DISC_KEY); } catch (e) {}
+  syncFound(); drawMini(); setInfo(''); chartSelect(-1);
+}
+{
+  // ☢ SCRAM: held, the trefoil's blades light one by one, clockwise from the top; the third one trips it
+  const el = document.getElementById('resetBtn'), bl = el.querySelectorAll('.bl'), hub = el.querySelector('.hub'), HOLD = 1.8;
+  let t0 = 0, raf = 0, lit = 0;
+  const fill = (u, tr) => {                    // u 0..1: each blade takes its third of the hold, then holds
+    bl.forEach((b, i) => { b.style.transition = tr; b.style.fillOpacity = (0.9 * clamp(u * 3 - i, 0, 1)).toFixed(3); });
+    hub.style.transition = tr; hub.style.fillOpacity = u >= 1 ? 0.9 : 0;
+  };
+  const step = () => {
+    const u = Math.min(1, (performance.now() - t0) / 1000 / HOLD), n = Math.floor(u * 3 + 1e-6);
+    fill(u, 'none');
+    if (n > lit) { lit = n; buzz(n < 3 ? 12 : 40); }        // a tick as each blade comes on
+    if (u < 1) { raf = requestAnimationFrame(step); return; }
+    raf = 0; el.classList.remove('hold'); el.classList.add('done'); resetDiscoveries();
+    setTimeout(() => { el.classList.remove('done'); fill(0, 'fill-opacity .8s'); }, 700);
+  };
+  el.addEventListener('pointerdown', (e) => {
+    e.preventDefault(); el.setPointerCapture(e.pointerId);
+    t0 = performance.now(); lit = 0; el.classList.add('hold'); cancelAnimationFrame(raf); raf = requestAnimationFrame(step);
+  });
+  for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(ev, () => {
+    if (!raf) return;
+    cancelAnimationFrame(raf); raf = 0; el.classList.remove('hold'); fill(0, 'fill-opacity .25s');
+  });
 }
 function closeChart() {
   chartOn = false;
@@ -3303,7 +3585,7 @@ function decayTween(sx, sy) {
   decayAnim = requestAnimationFrame(f);
 }
 // n generations along the main line: forward (n > 0) to the daughters, back (n < 0) to the parents
-function decayStep(n, dragX = 0) {
+function decayHop(n, dragX = 0) {
   const L = decayLay;
   if (!L) return;
   let nd = L.center;
@@ -3357,7 +3639,7 @@ function placeInfo() {
     const dx = DEC.sx, colW = decayLay.colW;
     let n = Math.round(-dx / colW);
     if (!n && Math.abs(dx) > colW * 0.25) n = dx < 0 ? 1 : -1;
-    if (n) decayStep(n, dx); else decayTween(DEC.sx, DEC.sy);
+    if (n) decayHop(n, dx); else decayTween(DEC.sx, DEC.sy);
   };
   body.addEventListener('pointerup', release);
   body.addEventListener('pointercancel', release);
@@ -3366,7 +3648,7 @@ function placeInfo() {
   document.getElementById('decay').addEventListener('wheel', (e) => {
     e.stopPropagation(); e.preventDefault();
     wheelAcc += Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
-    if (Math.abs(wheelAcc) > 60 && decayLay) { decayStep(wheelAcc > 0 ? 1 : -1); wheelAcc = 0; }
+    if (Math.abs(wheelAcc) > 60 && decayLay) { decayHop(wheelAcc > 0 ? 1 : -1); wheelAcc = 0; }
   }, { passive: false });
   addEventListener('resize', () => { if (chartOn) placeInfo(); if (selKey >= 0) decayTreeDraw(); });
 }
@@ -3397,16 +3679,28 @@ const miniCv = document.getElementById('miniChart'), miniCx = miniCv.getContext(
 const inFlight = new Set(), cellFlash = new Map();
 let newQ = [], newT = 0;
 function miniXY(key) { const Z = Math.floor(key / 1000), N = key % 1000 - Z; return [MINI.pad + (N - MINI.N0) * MINI.s, MINI.H - MINI.pad - (Z - MINI.Z0) * MINI.s]; }
+// cell corners once; a redraw is four fills (one per shade), at most once a frame
+const MINI_XY = new Float32Array(CHART.length * 2), miniCls = new Uint8Array(CHART.length);
+CHART.forEach((c, i) => { MINI_XY[i * 2] = MINI.pad + (c.N - MINI.N0) * MINI.s; MINI_XY[i * 2 + 1] = MINI.H - MINI.pad - (c.Z - MINI.Z0) * MINI.s; });
+const MINI_INK = ['rgba(130,150,210,.08)', 'rgba(130,150,210,.22)', 'rgba(150,205,255,.8)', '#ffd56b'];
+let miniDirty = false, miniCount = -1;
 function drawMini() {
+  miniDirty = false;
   const dpr = Math.min(2, devicePixelRatio || 1);
   if (miniCv.width !== MINI.W * dpr) { miniCv.width = MINI.W * dpr; miniCv.height = MINI.H * dpr; }
   const g = miniCx;
   g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, MINI.W, MINI.H);
   const now = performance.now() / 1000;
-  for (const c of CHART) {
-    const [x, y] = miniXY(c.key), lit = discovered.has(c.key) && !inFlight.has(c.key);
-    g.fillStyle = !lit ? (c.reach ? 'rgba(130,150,210,.22)' : 'rgba(130,150,210,.08)') : runNew.has(c.key) ? '#ffd56b' : 'rgba(150,205,255,.8)';
-    g.fillRect(x, y, 1.2, 1.2);
+  let n = discovered.size;
+  for (const k of inFlight) if (discovered.has(k)) n--;
+  for (let i = 0; i < CHART.length; i++) {
+    const c = CHART[i];
+    miniCls[i] = !discovered.has(c.key) || inFlight.has(c.key) ? (c.reach ? 1 : 0) : runNew.has(c.key) ? 3 : 2;
+  }
+  for (let s = 0; s < 4; s++) {
+    g.fillStyle = MINI_INK[s]; g.beginPath();
+    for (let i = 0; i < CHART.length; i++) if (miniCls[i] === s) g.rect(MINI_XY[i * 2], MINI_XY[i * 2 + 1], 1.2, 1.2);
+    g.fill();
   }
   for (const [k, t0] of cellFlash) {           // the square that just filled rings once
     const u = (now - t0) / 0.5;
@@ -3415,7 +3709,7 @@ function drawMini() {
     g.strokeStyle = `rgba(255,220,130,${1 - u})`; g.lineWidth = 1;
     g.beginPath(); g.arc(x + 0.6, y + 0.6, 1.5 + 5 * u, 0, TAU); g.stroke();
   }
-  $('vFoundMini').textContent = [...discovered.keys()].filter((k) => !inFlight.has(k)).length;
+  if (n !== miniCount) $('vFoundMini').textContent = miniCount = n;
 }
 function announceNew(k, px, py, pz) {
   inFlight.add(k);
@@ -3423,10 +3717,10 @@ function announceNew(k, px, py, pz) {
   newQ.push({ k, p: px === undefined ? null : [px, py, pz] });
 }
 function newFx(rdt) {
-  if (cellFlash.size) drawMini();
+  if (cellFlash.size || miniDirty) drawMini();
   newT -= rdt;
   // a flood of finds (the first runs): only the latest few get the full show, the rest just light up
-  while (newQ.length > 8) { const q = newQ.shift(); inFlight.delete(q.k); cellFlash.set(q.k, performance.now() / 1000); drawMini(); }
+  while (newQ.length > 8) { const q = newQ.shift(); inFlight.delete(q.k); cellFlash.set(q.k, performance.now() / 1000); miniDirty = true; }
   if (newT > 0 || !newQ.length) return;
   const q = newQ.shift();
   newT = newQ.length > 3 ? 0.1 : 0.22;
@@ -3449,7 +3743,7 @@ function newFx(rdt) {
   el.style.transform = `translate(${to[0]}px, ${to[1]}px) scale(.6)`;
   const land = () => {
     if (!el.isConnected) return;
-    el.remove(); inFlight.delete(q.k); cellFlash.set(q.k, performance.now() / 1000); drawMini(); SND.chime(Math.floor(q.k / 1000));
+    el.remove(); inFlight.delete(q.k); cellFlash.set(q.k, performance.now() / 1000); miniDirty = true; SND.chime(Math.floor(q.k / 1000));
     const b = $('vFoundMini'); b.classList.add('pop'); requestAnimationFrame(() => requestAnimationFrame(() => b.classList.remove('pop')));
   };
   el.addEventListener('transitionend', land, { once: true });
@@ -3581,7 +3875,7 @@ const SND = (() => {
   const ROOTS = [36.71, 36.71, 29.14, 32.70];          // D, D, B♭, C: one bar each
   const GHOST = { 7: 0.14, 9: 0.1, 15: 0.16 };
   const ARP = [0, 2, 4, 7, 5, 9, 7, 4];
-  let duck, musG, drumG, bassG, bassF, bassLfo, bassLfoG, subOsc, reeseG, rumIn, rumG, mus = null, pulse = 0, drive = 0;
+  let duck, musG, drumG, bassG, bassF, bassLfoG, subOsc, reeseG, rumIn, rumG, mus = null, pulse = 0, drive = 0;
   // the climax is a change of harmony and a running line, not more noise:
   // B♭ – F – C – Dm (VI – III – VII – i), and a lead of short notes on a 3-3-2 pulse that climbs,
   // the fourth bar running up in sixteenths
@@ -3610,7 +3904,7 @@ const SND = (() => {
     sawG.connect(bassF); bassF.connect(sh); sh.connect(bassG);
     subOsc = ac.createOscillator(); subOsc.frequency.value = 36.71;
     const subG = ac.createGain(); subG.gain.value = 0.55; subOsc.connect(subG); subG.connect(bassG); subOsc.start();
-    const lfo = ac.createOscillator(); lfo.frequency.value = BPM / 60 / 2; bassLfo = lfo;
+    const lfo = ac.createOscillator(); lfo.frequency.value = BPM / 60 / 2;
     bassLfoG = ac.createGain(); bassLfoG.gain.value = 0; lfo.connect(bassLfoG); bassLfoG.connect(bassF.frequency); lfo.start();
     // the lead: a soft triangle with a little saw for edge and a sine for body, a slow vibrato, glide
     leadG = ac.createGain(); leadG.gain.value = 0;
@@ -3924,7 +4218,7 @@ function log(html, rare = false, dur = 2.2) {
   if (!rare && el.classList.contains('rare') && logT > 0) return;   // let a rare line finish
   el.innerHTML = html; el.classList.toggle('rare', rare); el.classList.add('show'); logT = dur;
 }
-const hud = { score: -1, time: -1, chain: -1, max: -1, power: -1 };
+const hud = { time: -1, chain: -1, max: -1, power: -1 };
 function banner(big, sub, cls = '') {
   const b = $('banner');
   b.className = cls; b.innerHTML = `<div class="big">${big}</div><div class="sub2">${sub}</div>`;
@@ -3935,8 +4229,7 @@ function syncHUD(rdt) {
   if (chartOn) placeLabels();
   if (state !== ST_PLAY) return;
   newFx(rdt);
-  placeTokens(); syncMeter(rdt);
-  if (hud.score !== score) { hud.score = score; $('vScore').textContent = score.toLocaleString(); }
+  syncMeter(rdt);
   const t = Math.max(0, Math.ceil(timeLeft));
   if (hud.time !== t) { hud.time = t; $('vTime').textContent = t; }
   if (hud.chain !== chainNow) {
@@ -3957,7 +4250,7 @@ function syncHUD(rdt) {
   if (hud.power !== p) { hud.power = p; $('vPower').style.transform = `scaleX(${p / 100})`; }
 }
 function showPlayHUD(on) {
-  for (const id of ['hudScore', 'hudChain', 'hudTime', 'meter']) $(id).classList.toggle('off', !on);
+  for (const id of ['meter', 'hudChain', 'hudTime']) $(id).classList.toggle('off', !on);
   $('power').classList.toggle('off', !on);
   $('mini').classList.toggle('off', !on);
   if (on) drawMini();
@@ -3966,13 +4259,13 @@ function startGame() {
   if (chartOn) closeChart();
   state = ST_PLAY;
   resetWorld(true);
-  score = 0; timeLeft = settings.time; chainNow = 0; chainMax = 0; fissionCount = 0;
+  timeLeft = settings.time; chainNow = 0; chainMax = 0; fissionCount = 0;
   runNuclides = new Set(); runNew = new Set(); clearNewFx();
   ship.x = ship.tx = 0; ship.y = ship.ty = -1.2; ship.power = 1; ship.charge = -1;
   slowT = 0; focus = null;
   Object.assign(kStat, { F: 0, S: 0, shown: '', t: 0 }); eRun = 0; eRunC = 0; sourceT = 0.9; LIN = []; treeHide();
   zoneT = ABS.first; zoneN = 0;
-  rangeI = srcI = R0; pwrRate = 0; needle = 0; $('vUnit').textContent = unitTxt(); clearTokens(); tokenT = 4; chainHold = 0; chainHoldT = 0;
+  rangeI = srcI = R0; pwrRate = 0; needle = needleV = 0; runPeak = pulsePeak = 0; kWin.F = kWin.S = 0; $('vUnit').textContent = unitTxt(); clearTokens(); tokenT = 4; chainHold = 0; chainHoldT = 0;
   LAM.fill(0); LAM0.fill(0); THR.fill(-1);
   fisTimes = []; playClock = 0; climaxT = 0; climaxCool = 0; hitStop = 0; document.body.classList.remove('climax');
   for (const k in hud) hud[k] = -1;
@@ -3986,8 +4279,8 @@ function endGame() {
   showPlayHUD(false);
   settleUnseen(); saveDisc();
   const pair = (k, v) => `<i><span>${k}</span>${v}</i> `;          // a label never parts from its value
-  $('overLine').innerHTML = `<b>SHUTDOWN</b> ` + pair('SCORE', score.toLocaleString()) + pair('FISSIONS', fissionCount) +
-    pair('MAX CHAIN', chainMax) + pair('k', kRun().toFixed(5)) + pair('POWER', fmtW(eTotal() * MEV_J / Math.max(playClock, 1e-3))) + pair('NEW NUCLIDES', runNew.size);
+  $('overLine').innerHTML = `<b>SHUTDOWN</b> ` + pair('POWER', fmtW(eTotal() * MEV_J / Math.max(playClock, 1e-3))) + pair('PEAK', fmtW(runPeak)) +
+    pair('FISSIONS', fissionCount) + pair('MAX CHAIN', chainMax) + pair('k', kRun().toFixed(5)) + pair('NEW NUCLIDES', runNew.size);
   overT = 1.4;
 }
 let overT = 0;
@@ -4166,7 +4459,8 @@ function treeDraw() {
   }
   // nodes
   const pos = [];
-  const labels = rows <= 1 || (rowH >= 15 && colW >= 50);
+  const labels = rows <= 1 || (rowH >= 26 && colW >= 50);   // a label needs its row clear of the next
+  const hn = TREE.hover >= 0 ? L.nodes.find((nd) => nd.j === TREE.hover) : null, hov = hn && { x: X(hn), y: Y(hn) };   // its ring takes the label above
   g.textAlign = 'center'; g.font = '9px system-ui, sans-serif';
   for (const nd of L.nodes) {
     const q = LIN[nd.j], x = X(nd), y = Y(nd), hi = anc.has(nd.j);
@@ -4182,8 +4476,9 @@ function treeDraw() {
     if (q.ex) { g.fillStyle = 'rgba(255,215,110,.22)'; g.beginPath(); g.arc(x, y, rN * 2.1, 0, TAU); g.fill(); }
     g.fillStyle = TREE_COL[q.fu];
     g.beginPath(); g.arc(x, y, hi ? rN * 1.35 : rN, 0, TAU); g.fill();
+    if (q.tp) { g.fillStyle = '#f4f8ff'; g.beginPath(); g.arc(x, y, Math.min(1.6, rN * 0.34), 0, TAU); g.fill(); }   // ternary: a third body, at the heart
     if (nd.j === TREE.hover) { g.strokeStyle = '#fff'; g.lineWidth = 1.2; g.beginPath(); g.arc(x, y, rN * 1.35 + 2.5, 0, TAU); g.stroke(); }
-    if (labels) { g.fillStyle = 'rgba(220,230,255,.55)'; g.fillText(`${isoTxt(q.h % 1000, (q.h / 1000) | 0)} ${isoTxt(q.l % 1000, (q.l / 1000) | 0)}`, x, y + rN + 10); }
+    if (labels && !(hov && hov.x === x && hov.y > y && hov.y - y < 32)) { g.fillStyle = 'rgba(220,230,255,.55)'; g.fillText(`${isoTxt(q.h % 1000, (q.h / 1000) | 0)} ${isoTxt(q.l % 1000, (q.l / 1000) | 0)}${q.tp ? ` ${isoTxt(q.tp % 1000, (q.tp / 1000) | 0)}` : ''}`, x, y + rN * 1.35 + 13); }   // clear of the hover ring
   }
   TREE.pos = pos;
 }
@@ -4203,8 +4498,8 @@ function treeTip(px, py) {
     const nk = TREE.kids[best].length, f = q, esc = Math.max(0, q.out - nk - f.c - f.B - f.C - f.x);
     const fate = [[nk, 'fission'], [f.c, isoHTML(238, 92)], [f.B, isoHTML(10, 5)], [f.C, 'Cd'], [f.x, 'poison'], [esc, 'escaped']]
       .filter(([v]) => v > 0).map(([v, k]) => `${k} ${v}`).join(' · ');
-    html = `<b>g${q.g}</b> <span class="dim">${q.t.toFixed(1)} s${q.d ? ' · by a delayed n' : ''}${q.ex ? ' · EXCURSION' : ''}</span><br>` +
-           `${q.fu === 'P' ? isoHTML(239, 94) : isoHTML(235, 92)} → ${isoHTML(q.h % 1000, (q.h / 1000) | 0)} + ${isoHTML(q.l % 1000, (q.l / 1000) | 0)}${q.nu ? ` + ${q.nu}n` : ''}<br>` +
+    html = `<b>g${q.g}</b> <span class="dim">${q.t.toFixed(1)} s${q.d ? ' · by a delayed n' : ''}${q.ex ? ' · EXCURSION' : ''}${q.tp ? ' · TERNARY' : ''}</span><br>` +
+           `${q.fu === 'P' ? isoHTML(239, 94) : isoHTML(235, 92)} → ${isoHTML(q.h % 1000, (q.h / 1000) | 0)} + ${isoHTML(q.l % 1000, (q.l / 1000) | 0)}${q.tp ? ` + ${isoHTML(q.tp % 1000, (q.tp / 1000) | 0)}` : ''}${q.nu ? ` + ${q.nu}n` : ''}<br>` +
            `<span class="dim">${q.out} n → ${fate || '—'}</span>`;
   }
   tip.innerHTML = html; tip.classList.add('show');
