@@ -2352,6 +2352,7 @@ function update(rdt) {
     pwrRate *= Math.exp(-dt / PWR_TAU);
     { const d = Math.exp(-dt / 3); kWin.F *= d; kWin.S *= d; }
     tokensStep(dt, rdt);
+    if (beams.length) beamsStep(performance.now() / 1000);
     while (fisTimes.length && fisTimes[0] < playClock - CLIMAX.win) fisTimes.shift();
     if (sourceT > 0 && (sourceT -= rdt) <= 0) sourceNeutron();
     if (climaxT > 0) { climaxT -= rdt; heat = Math.max(heat, 10); ship.power = 1; if (climaxT <= 0) endClimax(); }
@@ -2801,21 +2802,33 @@ function drawSpin(now) {
   if (SPIN.done) ball(ship.x, ship.y, 0, 0.5, c, 0.12 * pulse, 1, 2);
 }
 // the command fires the beam down the ship's line; it spends the whole gauge. Up to BEAM_HITS nuclei in its path
-// react, nearest first: each one on screen is drawn as it happens, and stands for w·K reactions counted unseen.
-const BEAM_HITS = 6, BEAM_EV = { gen: 0, fid: -1, vz: 0, observe: false };
+// react, nearest first, as its head reaches them: each one on screen is drawn as it happens, and stands for
+// w·K reactions counted unseen. The head is slowed to be seen (BEAM_V, field units a second).
+const BEAM_HITS = 6, BEAM_V = 120, BEAM_EV = { gen: 0, fid: -1, vz: 0, observe: false };
 let beams = [];
 function spinFire(dir) {
   const c = SPIN_COL[dir], x = ship.x, y = ship.y; beamG = 0;
-  beams.push({ x, y, dir, t: performance.now() / 1000 });
+  const b = { x, y, dir, t: performance.now() / 1000, hits: null, said: false };
   ring(x, y, 0, [0, 0, 1], c, 3, 1.6, 0.5); flash(x, y, -0.8, 0.5, c, 5, 0.2); SND.fire(true); buzz(40);
   const hits = [];
   const near = (n) => !n.dead && n.z < 0 && n.z > ZFAR && (n.x - x) ** 2 + (n.y - y) ** 2 < (n.R + 0.3) ** 2;
   for (const n of nuclei) if (near(n)) hits.push(n);
   for (const a of absorbers) if (near(a) && (dir < 0 || a.A >= 40)) hits.push(a);   // GeV protons barely touch 10B
-  hits.sort((a, b) => b.z - a.z);
-  let msg = '';
-  for (let i = 0; i < Math.min(hits.length, BEAM_HITS); i++) { const m = beamHit(hits[i], dir, c); msg ||= m; }
-  log(`${dir > 0 ? '↻ PROTON BEAM' : '↺ ²³⁸U BEAM'}${msg ? ' ' + msg : ''}`, true, 2.6);
+  hits.sort((a, b) => b.z - a.z); hits.length = Math.min(hits.length, BEAM_HITS);
+  b.hits = hits; beams.push(b);
+  log(dir > 0 ? '\u21bb PROTON BEAM' : '\u21ba \u00b2\u00b3\u2078U BEAM', true, 1.6);
+}
+function beamsStep(now) {                         // the heads move on; what they reach, reacts
+  for (const b of beams) {
+    if (!b.hits.length) continue;
+    const zf = -0.6 - (now - b.t) * BEAM_V;
+    while (b.hits.length && b.hits[0].z >= zf) {
+      const n = b.hits.shift();
+      if (n.dead) continue;
+      const m = beamHit(n, b.dir, SPIN_COL[b.dir]);
+      if (!b.said) { b.said = true; log(m, true, 3); }
+    }
+  }
 }
 // a product shown: radioactive, a small fragment that decays on screen; stable, an ion that stops
 function beamProduct(k, x, y, z, d, v) {
@@ -2851,18 +2864,21 @@ function beamHit(n, dir, c) {
     const k2 = Math.round(Zf - Z) * 1000 + Math.round(Af - nu - A);
     if (DECAY.has(k2)) { const d2 = fwd ? norm3([-d[0], -d[1], d[2]]) : [-d[0], -d[1], -d[2]]; beamProduct(k2, x, y, z, d2, fwd ? 6 : 3); }
   }
-  return `${isoHTML(n.A, n.Z)}(${tk ? 'p' : isoHTML(238, 92)},x)${isoHTML(A, Z)}`;
+  const what = tk ? (ch ? 'FISSION' : 'SPALLATION') : ch ? 'IN-FLIGHT FISSION' : 'FRAGMENTATION';
+  return `${what}\u2003${isoHTML(n.A, n.Z)}(${tk ? 'p' : isoHTML(238, 92)},x)${isoHTML(A, Z)}`;
 }
-// the beam: a bright line down the field, fading fast
+// the beam: a bright line whose head runs down the field, then fades
+const BEAM_RUN = (ZNEAR - ZFAR) / BEAM_V;
 function drawBeams(now) {
   if (!beams.length) return;
   for (const b of beams) {
-    const u = (now - b.t) / 0.45; if (u >= 1) continue;
-    const c = SPIN_COL[b.dir], a = 1 - u;
-    streak(b.x, b.y, -0.6, b.x, b.y, ZFAR, 0.05 + 0.1 * a, c, 0.55 * a * a, 3);
-    streak(b.x, b.y, -0.6, b.x, b.y, ZFAR, 0.015, COL.white, 0.8 * a, 2);
+    const el = now - b.t, a = el < BEAM_RUN ? 1 : 1 - (el - BEAM_RUN) / 0.3; if (a <= 0) continue;
+    const c = SPIN_COL[b.dir], zf = Math.max(ZFAR, -0.6 - el * BEAM_V);
+    streak(b.x, b.y, -0.6, b.x, b.y, zf, 0.05 + 0.1 * a, c, 0.55 * a * a, 3);
+    streak(b.x, b.y, -0.6, b.x, b.y, zf, 0.015, COL.white, 0.8 * a, 2);
+    if (zf > ZFAR) ball(b.x, b.y, zf, 0.12, c, 0.9, 1, 4);           // the head
   }
-  if (now - beams[beams.length - 1].t > 0.45) beams.length = 0;
+  if (now - beams[beams.length - 1].t > BEAM_RUN + 0.3) beams.length = 0;
 }
 function drawShip(now, vis) {
   if (vis < 0.02) return;
