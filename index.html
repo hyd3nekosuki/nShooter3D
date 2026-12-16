@@ -1042,6 +1042,21 @@ const TABLES = {
   U235: [yieldTable(0, 236, 92, NU_DIST_U235), yieldTable(1, 236, 92, NU_DIST_U235), yieldTable(2, 236, 92, NU_DIST_U235)],
   PU: [yieldTable(3, 240, 94, NU_DIST_PU239), yieldTable(4, 240, 94, NU_DIST_PU239), yieldTable(5, 240, 94, NU_DIST_PU239)],
 };
+// ternary fission: about 1 fission in 500 also throws out a light nucleus from the neck, nearly at right
+// angles to the split. Yields per 10⁴ ⁴He: U. Köster, thesis TU München (2000), tables A.5.3–A.5.6 (ILL
+// LOHENGRIN and compiled data; upper limits left out); the ⁴He per fission: 0.170 % for ²³⁵U (D'Hondt et al.
+// 1980), 0.211 % for ²³⁹Pu (Wagemans & Deruytter 1975, EXFOR 21529). Thermal data, used at every speed.
+const TERN = {
+  U235: { lra: 1.70e-3, y: [[1, 1, 100], [1, 2, 50], [1, 3, 620], [2, 4, 10000], [2, 6, 170], [2, 8, 7.8], [3, 7, 4.1], [3, 8, 1.8],
+    [3, 9, 2.9], [3, 11, 0.0009], [4, 9, 3.1], [4, 10, 30], [4, 11, 2.4], [4, 12, 1.2], [4, 14, 0.00034], [5, 11, 0.3], [5, 12, 0.21],
+    [5, 13, 0.45], [5, 14, 0.019], [5, 15, 0.092], [6, 13, 0.59], [6, 14, 6.6], [6, 15, 1.3], [6, 16, 1.1], [6, 17, 0.15], [6, 18, 0.045],
+    [6, 20, 0.0048], [7, 15, 0.045], [7, 17, 0.11], [7, 18, 0.034], [7, 19, 0.062], [7, 20, 0.0013], [8, 19, 0.16], [8, 20, 0.35],
+    [8, 21, 0.05], [8, 22, 0.017]] },
+  PU: { lra: 2.11e-3, y: [[1, 1, 190], [1, 2, 60], [1, 3, 650], [2, 4, 10000], [2, 6, 190], [2, 8, 8.4], [3, 7, 6.5], [3, 8, 3.2],
+    [3, 9, 5.3], [3, 11, 0.0016], [4, 9, 5.1], [4, 10, 49], [4, 11, 3.5], [4, 12, 2.2], [4, 14, 0.00037], [5, 11, 0.9], [5, 12, 1.0],
+    [5, 13, 1.3], [5, 14, 0.2], [6, 14, 14], [6, 15, 3.5], [6, 16, 3.5], [7, 17, 0.19], [8, 20, 0.7], [9, 21, 0.025], [10, 24, 0.025],
+    [11, 27, 0.002], [12, 30, 0.0028]] },
+};
 function pickYield(t) {                                  // the row whose cumulative yield first exceeds r: binary search
   const r = rnd() * t.tot, cum = t.cum;
   let lo = 0, hi = YN - 1;
@@ -1086,7 +1101,13 @@ for (const z in NUCLIDE_DECAY_DB) {
 // Float32Array and read by direct index (row offset + A − A0), NaN = no mass.
 // Light nuclides of the absorber zones, beyond the packed tables (which start at Z = 19 for shapes and
 // hold only fission-side masses). Mass excesses: AME2020 (keV).
-const LIGHT_DM = new Map([[3007, 14907.105], [5010, 12050.611]]);
+const LIGHT_DM = new Map([[3007, 14907.105], [5010, 12050.611],   // keV, AME2020; below the ternary particles
+  [1002, 13135.723], [1003, 14949.811], [2006, 17592.095], [2008, 31609.683], [3008, 20945.805], [3009, 24954.905], [3011, 40728.259],
+  [4009, 11348.451], [4010, 12607.487], [4011, 20177.169], [4012, 25077.761], [4014, 39954.502], [5011, 8667.708], [5012, 13369.398],
+  [5013, 16561.948], [5014, 23663.686], [5015, 28957.379], [6013, 3125.009], [6014, 3019.893], [6015, 9873.145], [6016, 13694.133],
+  [6017, 21031.880], [6018, 24919.266], [6020, 37503.567], [7015, 101.438], [7017, 7870.079], [7018, 13113.167], [7019, 15856.255],
+  [7020, 21766.498], [8019, 3332.858], [8020, 3796.172], [8021, 8062.034], [8022, 9283.032], [9021, -47.605], [10024, -5951.642],
+  [11027, -5517.791], [12030, -8881.373]]);
 // Ground-state deformation of the light ones, from their measured spectroscopic quadrupole moments Q_s
 // (Stone 2016) and charge radii (Angeli & Marinova 2013): intrinsic Q0 from Q_s through the rotor factor
 // (3K² − I(I+1)) / ((I+1)(2I+3)), then β2 = √(5π)/3 · Q0 / (Z R²), R = √(5/3)·r_ch the equivalent sharp radius.
@@ -1888,6 +1909,13 @@ function startFission(nu, n) {
   const nTot = sampleNu(table.dist);
   let [h, l] = pickPair(table, nTot);
   if (h.A < l.A) [h, l] = [l, h];
+  let lcp = null;                                        // ternary: the third nucleus comes out of the light side's share
+  { const tn = TERN[nu.type === 'PU' ? 'PU' : 'U235'];
+    if (rnd() < tn.tot) {
+      const r = rnd() * tn.tot; let i = 0; while (i < tn.c.length - 1 && tn.c[i] < r) i++;
+      const [zT, aT] = tn.y[i];
+      if (DECAY.has((l.Z - zT) * 1000 + l.A - aT)) { lcp = { Z: zT, A: aT }; l = { Z: l.Z - zT, A: l.A - aT }; }
+    } }
   const wH = nuHeavy(h.A), wL = nuLight(l.A);
   let nuH = 0, nuL = 0;
   for (let i = 0; i < nTot; i++) (rnd() < wL / (wL + wH)) ? nuL++ : nuH++;
@@ -1941,7 +1969,7 @@ function startFission(nu, n) {
     uf[i * 3] = x; uf[i * 3 + 1] = y; uf[i * 3 + 2] = z;
   }
   const ev = { x: nu.x, y: nu.y, z: nu.z, vz: nu.vz, type: nu.type, axis, p0, uf, side, isP, N,
-               R, RH, RL, D0, D1, AH, AL, Ac, h, l, nuH, nuL, gen: n.gen, t: 0, observe: n.observe, ph,
+               R, RH, RL, D0, D1, AH, AL, Ac, h, l, lcp, nuH, nuL, gen: n.gen, t: 0, observe: n.observe, ph,
                Zc: table.Zc, Acomp: table.Ac };
   fissions.push(ev);
   { const pn = n.par >= 0 ? LIN[n.par] : null;
@@ -1957,15 +1985,15 @@ function startFission(nu, n) {
   flash(nu.x, nu.y, nu.z, 0.22, COL.white, 2.5, 0.15);
   // one line, nothing more
   const parent = nu.type === 'PU' ? isoHTML(239, 94) : isoHTML(235, 92);
-  const prods = `${isoHTML(h.A, h.Z)} + ${isoHTML(l.A, l.Z)}${nTot ? ` + ${nTot}n` : ''}`;
+  const prods = `${isoHTML(h.A, h.Z)} + ${isoHTML(l.A, l.Z)}${lcp ? ` + ${isoHTML(lcp.A, lcp.Z)}` : ''}${nTot ? ` + ${nTot}n` : ''}`;
   // Q from the mass defect: target + n -> heavy + light + ν n (ground states)
-  const qF = qOf([[table.Zc, table.Ac - 1, 1], [0, 1, 1], [h.Z, h.A, -1], [l.Z, l.A, -1], [0, 1, -nTot]]);
+  const qF = qOf([[table.Zc, table.Ac - 1, 1], [0, 1, 1], [h.Z, h.A, -1], [l.Z, l.A, -1], [0, 1, -nTot]].concat(lcp ? [[lcp.Z, lcp.A, -1]] : []));
   eAdd(qF);
   if (n.observe || (state === ST_TITLE && firstFission)) {
     log(`${parent} + n → ${isoHTML(table.Ac, table.Zc)}* → ${prods}${fmtMeV(qF)}`, false, 3.4);
     focus = ev; slowT = SLOW_LEN;
   } else if (state === ST_PLAY) {
-    log(`${parent} → ${prods}${fmtMeV(qF)}`);
+    log(`${lcp ? 'TERNARY\u2003' : ''}${parent} → ${prods}${fmtMeV(qF)}`, !!lcp, lcp ? 3.4 : 2.2);
   }
   firstFission = false;
 }
@@ -2003,6 +2031,17 @@ function fissionShape(ev, out) {
   }
 }
 const shapeBuf = new Float32Array(NMAX * 3);
+// the third nucleus leaves the neck at right angles to the split, at ~2 MeV per unit of charge more than
+// its own Coulomb push (⁴He ~16 MeV, ²⁰O ~22 MeV)
+function emitTernary(ev, x, y, z) {
+  const { Z, A } = ev.lcp, ax = ev.axis;
+  let d = randDir(); const k = dot3(d, ax);
+  d = norm3([d[0] - k * ax[0], d[1] - k * ax[1], d[2] - k * ax[2]]);
+  const E = clamp(8 + 2.2 * Z, 8, 28), v = 4.5 * Math.sqrt(E / 5) * Math.sqrt(4 / A);
+  if (A === 4) addPart({ k: 'alpha', x, y, z, vx: 0, vy: 0, vz: 0, d, v, s0: TET.map((t) => t.slice()), ax: randDir(), age: 0, life: 0.8 });
+  else addPart({ k: 'ion', Z, A, x, y, z, vx: d[0] * v, vy: d[1] * v, vz: d[2] * v, ax: randDir(), age: 0, life: 0.9 });
+  discover(Z, A, x, y, z);
+}
 function scission(ev) {
   SND.split(ev.x);
   fissionShape(ev, shapeBuf);
@@ -2012,6 +2051,7 @@ function scission(ev) {
   // the neck snaps: the brightest moment of the whole event
   flash(nx, ny, nz, 0.3, lin(1, 0.9, 0.75), 6, 0.16);
   ring(nx, ny, nz, a, lin(1, 0.85, 0.6), 3.2, 3.4, 0.55);
+  if (ev.lcp) emitTernary(ev, nx, ny, nz);
   shake = Math.max(shake, ev.observe ? 0.05 : 0.11);
   flashAmt = Math.max(flashAmt, 0.025);
   for (const sd of [0, 1]) {
@@ -2720,10 +2760,16 @@ function hlHeight(hl) {
   if (!Number.isFinite(s)) return 0.06;
   return clamp((Math.log10(s) + 4) / 24, 0.04, 0.94);
 }
+for (const k in TERN) {                                  // per fission, and the running sum to draw from
+  const t = TERN[k]; let s = 0;
+  t.y = t.y.filter(([z, a]) => DECAY.has(z * 1000 + a));
+  t.pf = t.y.map(([, , y]) => y * t.lra / 1e4); t.c = t.pf.map((p) => (s += p)); t.tot = s;
+}
 // everything a fission in this game can reach: any fragment with a nonzero yield, and its daughters
 const REACH = (() => {
   const seen = new Set(), q = [92239, 93239, 94239];
   for (const k in TABLES) for (const t of TABLES[k]) for (let i = 0; i < YN; i++) if (t.y[i] > 0) q.push(YZ[i] * 1000 + YA[i]);
+  for (const k in TERN) for (const [z, a] of TERN[k].y) q.push(z * 1000 + a);
   while (q.length) {
     const k = q.pop();
     if (seen.has(k) || !DECAY.has(k)) continue;
@@ -2766,6 +2812,8 @@ function cumYield(t) {
   }
   const c = new Float64Array(RK.length), f = 2 / t.tot;          // two fragments per fission
   for (let i = 0; i < YN; i++) { const j = RIX.get(YZ[i] * 1000 + YA[i]); if (j !== undefined && t.y[i] > 0) c[j] += t.y[i] * f; }
+  const tn = TERN[t.Zc === 94 ? 'PU' : 'U235'];                // and the ternary light nuclei
+  tn.y.forEach(([z, a], i) => { const j = RIX.get(z * 1000 + a); if (j !== undefined) c[j] += tn.pf[i]; });
   for (const j of RORD) if (c[j] > 0) for (const [d, w] of RKIDS[j]) c[d] += c[j] * w;
   return (t.cy = c);
 }
