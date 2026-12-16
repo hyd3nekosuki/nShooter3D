@@ -2093,7 +2093,7 @@ function scission(ev) {
   shake = Math.max(shake, ev.observe ? 0.05 : 0.11);
   flashAmt = Math.max(flashAmt, 0.025);
   for (const sd of [0, 1]) {
-    const nuc = sd ? ev.l : ev.h, A = sd ? ev.AL : ev.AH, Rs = sd ? ev.RL : ev.RH, c = sd ? cL : cH;
+    const nuc = sd ? ev.l : ev.h, Rs = sd ? ev.RL : ev.RH, c = sd ? cL : cH;
     const ids = [];
     for (let i = 0; i < ev.N; i++) if (ev.side[i] === sd) ids.push(i);
     const n = ids.length, off0 = new Float32Array(n * 3), ideal = new Float32Array(n * 3), isP = new Uint8Array(n);
@@ -3875,7 +3875,7 @@ const SND = (() => {
   const ROOTS = [36.71, 36.71, 29.14, 32.70];          // D, D, B♭, C: one bar each
   const GHOST = { 7: 0.14, 9: 0.1, 15: 0.16 };
   const ARP = [0, 2, 4, 7, 5, 9, 7, 4];
-  let duck, musG, drumG, bassG, bassF, bassLfo, bassLfoG, subOsc, reeseG, rumIn, rumG, mus = null, pulse = 0, drive = 0;
+  let duck, musG, drumG, bassG, bassF, bassLfoG, subOsc, reeseG, rumIn, rumG, mus = null, pulse = 0, drive = 0;
   // the climax is a change of harmony and a running line, not more noise:
   // B♭ – F – C – Dm (VI – III – VII – i), and a lead of short notes on a 3-3-2 pulse that climbs,
   // the fourth bar running up in sixteenths
@@ -3904,7 +3904,7 @@ const SND = (() => {
     sawG.connect(bassF); bassF.connect(sh); sh.connect(bassG);
     subOsc = ac.createOscillator(); subOsc.frequency.value = 36.71;
     const subG = ac.createGain(); subG.gain.value = 0.55; subOsc.connect(subG); subG.connect(bassG); subOsc.start();
-    const lfo = ac.createOscillator(); lfo.frequency.value = BPM / 60 / 2; bassLfo = lfo;
+    const lfo = ac.createOscillator(); lfo.frequency.value = BPM / 60 / 2;
     bassLfoG = ac.createGain(); bassLfoG.gain.value = 0; lfo.connect(bassLfoG); bassLfoG.connect(bassF.frequency); lfo.start();
     // the lead: a soft triangle with a little saw for edge and a sine for body, a slow vibrato, glide
     leadG = ac.createGain(); leadG.gain.value = 0;
