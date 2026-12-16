@@ -1931,16 +1931,11 @@ function startFission(nu, n) {
   else { discover(92, 235, nu.x, nu.y, nu.z); discover(92, 236, nu.x, nu.y, nu.z); }
   const table = pickTable(TABLES[nu.type === 'PU' ? 'PU' : 'U235'], n.speed);
   unseenFissions(table);
-  const nTot = sampleNu(table.dist);
+  let nTot = sampleNu(table.dist);
   let [h, l] = pickPair(table, nTot);
   if (h.A < l.A) [h, l] = [l, h];
-  let lcp = null;                                        // ternary: the third nucleus comes out of the light side's share
-  { const tn = TERN[nu.type === 'PU' ? 'PU' : 'U235'];
-    if (rnd() < tn.tot) {
-      const r = rnd() * tn.tot; let i = 0; while (i < tn.c.length - 1 && tn.c[i] < r) i++;
-      const [zT, aT] = tn.y[i];
-      if (DECAY.has((l.Z - zT) * 1000 + l.A - aT)) { lcp = { Z: zT, A: aT }; l = { Z: l.Z - zT, A: l.A - aT }; }
-    } }
+  const ts = ternSplit(table, h, l, nTot), lcp = ts.lcp;
+  if (lcp) { h = ts.h; l = ts.l; nTot = ts.nu; }
   const wH = nuHeavy(h.A), wL = nuLight(l.A);
   let nuH = 0, nuL = 0;
   for (let i = 0; i < nTot; i++) (rnd() < wL / (wL + wH)) ? nuL++ : nuH++;
@@ -2784,10 +2779,92 @@ function hlHeight(hl) {
   if (!Number.isFinite(s)) return 0.06;
   return clamp((Math.log10(s) + 4) / 24, 0.04, 0.94);
 }
-for (const k in TERN) {                                  // per fission, and the running sum to draw from
+for (const k in TERN) {                                  // per fission
   const t = TERN[k]; let s = 0;
   t.y = t.y.filter(([z, a]) => DECAY.has(z * 1000 + a));
-  t.pf = t.y.map(([, , y]) => y * t.lra / 1e4); t.c = t.pf.map((p) => (s += p)); t.tot = s;
+  t.pf = t.y.map(([, , y]) => (s += y * t.lra / 1e4, y * t.lra / 1e4)); t.tot = s;
+}
+// Which fragment pays for the ternary particle, after the extended Halpern model (Köster, eq. 1.3.17-19): the
+// cost of a ternary over a binary scission is the particle's separation energy from that fragment plus the
+// change in Coulomb energy with the particle sat in the neck, and a channel is weighted exp(−ΔE/T). The
+// binding the particle took is excitation the fragments no longer have: the donor keeps the neutrons it
+// would have spent it on (S_n + ~1.3 MeV each). The particle's own yield stays the measured one.
+const EPS_N = 1.3, ternMass = (z, a) => z === 2 && a === 4 ? DHE : z === 1 && a === 1 ? DH : dM(z, a);
+const tc = { w: 0, m: 0 }, CBRT = Float32Array.from({ length: 260 }, (_, a) => Math.cbrt(a));
+function ternChan(zD, aD, aO, z, a, nMax, T) {             // donor (zD, aD), other fragment of mass aO; zO = ZC − zD
+  tc.w = 0; tc.m = 0;
+  const zR = zD - z, aR = aD - a; if (zR < 1 || aR <= zR) return tc;
+  const mD = dM(zD, aD), mT = ternMass(z, a); let m0 = dM(zR, aR);
+  if (mD === undefined || mT === undefined || m0 === undefined) return tc;
+  const S = (m0 + mT - mD) / 1000; let E = S, m = 0;   // MeV
+  while (m < nMax && DECAY.has(zR * 1000 + aR + m + 1)) {
+    const m1 = dM(zR, aR + m + 1); if (m1 === undefined) break;
+    const c = (m0 + DN - m1) / 1000 + EPS_N; if (E < c / 2) break;
+    E -= c; m0 = m1; m++;
+  }
+  if (!DECAY.has(zR * 1000 + aR + m)) return tc;
+  const zO = TZC - zD, d = 0.6 * (CBRT[aD] + CBRT[aO] + 2 * CBRT[a]), u = a / aR;
+  const dV = 1.44 * (zO * z / d + z * zR / (d * (1 + u)) + zO * zR / (d * (2 + u)) - zO * zD / (2 * d));
+  tc.w = Math.exp(-(S + dV) / T); tc.m = m; return tc;
+}
+let TZC = 92;
+// a binary pair (h heavy, l light, nu neutrons) turned ternary, or not: one draw against the channels of this pair
+function ternSplit(t, h, l, nu) {
+  const tt = ternTab(t), tn = tt.tn; let r = rnd();
+  for (let i = 0; i < tn.y.length; i++) {
+    if (!(tt.W[i] > 0)) continue;
+    const [z, a] = tn.y[i];
+    for (let d = 0; d < 2; d++) {
+      const D = d ? l : h, c = ternChan(D.Z, D.A, (d ? h : l).A, z, a, nu, tt.T);
+      if (c.w > 0 && (r -= tn.pf[i] * c.w / tt.W[i]) < 0) {
+        const R = { Z: D.Z - z, A: D.A - a + c.m }, o = d ? h : l;
+        return { lcp: { Z: z, A: a }, h: R.A > o.A ? R : o, l: R.A > o.A ? o : R, nu: nu - c.m };
+      }
+    }
+  }
+  return { lcp: null };
+}
+// per yield table, once: the mean channel weight over its binary pairs (so each particle keeps its measured
+// yield) and what ternary fission does to the expected products: donor out, remnant and particle in
+function ternTab(t) {
+  while (!ternStep(t));
+  TZC = t.Zc; return t.tern;
+}
+let ternQ = null;                                            // pair-partner scratch, shared
+function ternStep(t) {                                       // one neutron number at a time, so it can run in idle slices
+  TZC = t.Zc;
+  if (!t.tern) {
+    const tn = TERN[t.Zc === 94 ? 'PU' : 'U235'], NT = tn.y.length;
+    t.tern = { tn, T: t.Zc === 94 ? 1.4 : 1.3, W: new Float64Array(NT), acc: new Float32Array(NT * RK.length), k: 0 };
+  }
+  const tt = t.tern; if (tt.k >= t.dist.length) return true;
+  const { tn, T, W, acc } = tt, NT = tn.y.length, RKn = RK.length, k = tt.k++;
+  const q = ternQ ??= new Int32Array(YN);                    // per particle: donors out, remnants in (acc)
+  {
+    const pk = t.dist[k]; if (!(pk > 0)) return tt.k >= t.dist.length;
+    let Zk = 0;
+    for (let p = 0; p < YN; p++) {
+      q[p] = -1; if (!(t.y[p] > 0)) continue;
+      const j = YIDX.get((t.Ac - k - YA[p]) * 1000 + t.Zc - YZ[p]);
+      if (j !== undefined && t.y[j] > 0) { q[p] = j; Zk += t.y[p]; }
+    }
+    for (let p = 0; p < YN; p++) {
+      if (q[p] < 0) continue;
+      const pi = pk * t.y[p] / Zk;
+      for (let d = 0; d < 2; d++) {
+        const D = d ? q[p] : p, O = d ? p : q[p];
+        for (let i = 0; i < NT; i++) {
+          const [z, a] = tn.y[i], c = ternChan(YZ[D], YA[D], YA[O], z, a, k, T);
+          if (!(c.w > 0)) continue;
+          const w = pi * c.w; W[i] += w;
+          const jd = RIX.get(YZ[D] * 1000 + YA[D]), jr = RIX.get((YZ[D] - z) * 1000 + YA[D] - a + c.m);
+          if (jd !== undefined) acc[i * RKn + jd] -= w;
+          if (jr !== undefined) acc[i * RKn + jr] += w;
+        }
+      }
+    }
+  }
+  return tt.k >= t.dist.length;
 }
 // everything a fission in this game can reach: any fragment with a nonzero yield, and its daughters
 const REACH = (() => {
@@ -2839,8 +2916,14 @@ function cumYield(t) {
   }
   const c = new Float32Array(RK.length), f = 2 / t.tot;          // two fragments per fission
   for (let i = 0; i < YN; i++) { const j = RIX.get(YZ[i] * 1000 + YA[i]); if (j !== undefined && t.y[i] > 0) c[j] += t.y[i] * f; }
-  const tn = TERN[t.Zc === 94 ? 'PU' : 'U235'];                // and the ternary light nuclei
-  tn.y.forEach(([z, a], i) => { const j = RIX.get(z * 1000 + a); if (j !== undefined) c[j] += tn.pf[i]; });
+  const tt = ternTab(t), mv = tt.acc, tn = tt.tn;            // ternary: the particle in, its donor swapped for the remnant
+  tn.y.forEach(([z, a], i) => { const j = RIX.get(z * 1000 + a); if (j !== undefined && tt.W[i] > 0) c[j] += tn.pf[i]; });
+  for (let i = 0, n = c.length; i < tn.y.length; i++) if (tt.W[i] > 0) {
+    const f = tn.pf[i] / tt.W[i];
+    for (let j = 0; j < n; j++) c[j] += f * mv[i * n + j];
+  }
+  for (let j = 0; j < c.length; j++) if (c[j] < 0) c[j] = 0;
+  tt.acc = null;                                               // folded in; the screen needs only W
   for (const j of RORD) if (c[j] > 0) for (let i = KO[j]; i < KO[j + 1]; i++) c[KD[i]] += c[j] * KW[i];
   return (t.cy = c);
 }
@@ -2861,6 +2944,10 @@ function unseenFissions(t) {
     runNuclides.add(k); runNew.add(k); announceNew(k);
   }
 }
+// the six tables' ternary channels and expected yields, worked out in idle slices before anyone plays
+{ const q = [...TABLES.U235, ...TABLES.PU], idle = window.requestIdleCallback ? (f) => requestIdleCallback(f, { timeout: 120 }) : (f) => setTimeout(f, 30);
+  const step = () => { const t = q[0]; if (!t) return; if (ternStep(t)) { cumYield(t); q.shift(); } idle(step); };
+  setTimeout(step, 1200); }
 function settleUnseen() {                         // the run's expected counts join the record
   for (let j = 0; j < RK.length; j++) {
     const d = LAM[j] - LAM0[j];
