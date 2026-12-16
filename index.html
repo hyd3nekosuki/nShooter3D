@@ -264,6 +264,10 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   @keyframes breathe { 0%, 100% { opacity: .35; } 50% { opacity: .9; } }
   #chartHud { top: 20px; left: 26px; }
   #chartHud .val { font-size: 20px; }
+  #resetBtn { position: relative; display: inline-block; margin-top: 8px; padding: 6px 0; font-size: 10px; letter-spacing: .32em;
+              opacity: .4; cursor: pointer; pointer-events: auto; touch-action: none; -webkit-tap-highlight-color: transparent; transition: opacity .3s; }
+  #resetBtn:hover, #resetBtn.hold { opacity: .9; }
+  #resetBtn i { position: absolute; left: 0; right: .32em; bottom: 2px; height: 1px; background: #ff8a6b; transform: scaleX(0); transform-origin: left; }
   #overLine { top: 24px; left: 50%; transform: translateX(-50%); font-size: 13px; letter-spacing: .14em; white-space: nowrap; }
   #overLine b { font-weight: 400; margin-right: 1.6em; letter-spacing: .3em; }
   #overLine span { opacity: .55; margin: 0 .5em 0 1.4em; font-size: 10px; letter-spacing: .3em; }
@@ -385,7 +389,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   <div class="keys"><b>MOVE</b> mouse / arrows<b>FIRE</b> press &amp; release — hold longer, slower n<br><b>OBSERVE</b> right-click / X<b>CHART</b> C<b>SOUND</b> M</div>
   <div class="tlink" id="titleChart">CHART OF NUCLIDES</div>
 </div>
-<div id="chartHud" class="hud off"><div class="lbl">NUCLIDES FOUND</div><div class="val" id="vFound">0</div></div>
+<div id="chartHud" class="hud off"><div class="lbl">NUCLIDES FOUND</div><div class="val" id="vFound">0</div><div id="resetBtn" title="hold to reset">RESET<i></i></div></div>
 <div id="overLine" class="hud off"></div>
 <div id="legend" class="hud off"><i style="color:#4fc3ff">●</i>β⁻<i style="color:#ff6bc7">●</i>β⁺ / EC<i style="color:#ff9a52">●</i>α<i style="color:#f2f6ff">●</i>stable<i>│</i>height = half-life</div>
 <div id="info"></div>
@@ -2812,11 +2816,40 @@ function openChart() {
   const touch = matchMedia('(pointer: coarse)').matches;
   $('chartBtn').textContent = state === ST_OVER ? (touch ? 'AGAIN' : 'AGAIN Space') : (touch ? 'BACK' : 'BACK Esc');
   $('chartBtn').classList.remove('off'); $('viewBtn').classList.remove('off');
+  syncFound();
+  setInfo(''); chartSelect(-1);
+  if (state === ST_OVER) treeShow(); else treeHide();
+}
+function syncFound() {
   let f = 0;
   for (const k of discovered.keys()) if (REACH.has(k)) f++;
   $('vFound').innerHTML = `${f}<small style="font-size:12px;opacity:.5"> / ${REACH.size}</small>`;
-  setInfo(''); chartSelect(-1);
-  if (state === ST_OVER) treeShow(); else treeHide();
+}
+// RESET: hold it to forget every find (as in the original nShooter); let go early and nothing happens
+function resetDiscoveries() {
+  discovered.clear(); runNew.clear(); runNuclides.clear(); cellFlash.clear();
+  try { localStorage.removeItem(DISC_KEY); } catch (e) {}
+  syncFound(); drawMini(); setInfo(''); chartSelect(-1);
+}
+{
+  const el = document.getElementById('resetBtn'), bar = el.querySelector('i'), HOLD = 1.6;
+  let t0 = 0, raf = 0;
+  const fill = (u, tr) => { bar.style.transition = tr; bar.style.transform = `scaleX(${u})`; };
+  const step = () => {
+    const u = (performance.now() - t0) / 1000 / HOLD;
+    fill(Math.min(1, u), 'none');
+    if (u < 1) { raf = requestAnimationFrame(step); return; }
+    raf = 0; el.classList.remove('hold'); resetDiscoveries(); buzz(40);
+    setTimeout(() => fill(0, 'transform .6s'), 300);
+  };
+  el.addEventListener('pointerdown', (e) => {
+    e.preventDefault(); el.setPointerCapture(e.pointerId);
+    t0 = performance.now(); el.classList.add('hold'); cancelAnimationFrame(raf); raf = requestAnimationFrame(step);
+  });
+  for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(ev, () => {
+    if (!raf) return;
+    cancelAnimationFrame(raf); raf = 0; el.classList.remove('hold'); fill(0, 'transform .25s');
+  });
 }
 function closeChart() {
   chartOn = false;
