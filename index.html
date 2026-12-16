@@ -1142,7 +1142,7 @@ const qOf = (terms) => {                                // MeV, or null if a mas
 // Q of a decay of (z, a) by `mode`: daughter, plus any α, protons and neutrons it throws out
 function decayQ(z, a, mode, positron = false) {
   const eff = MODE[mode]; if (!eff) return null;
-  const nA = /A/.test(mode) ? 1 : 0, nP = mode === '2P' || mode === 'EC2P' ? 2 : /P$/.test(mode) ? 1 : 0;
+  const nA = /A/.test(mode) ? 1 : 0, nP = /2P$/.test(mode) ? 2 : /P$/.test(mode) ? 1 : 0;
   const nN = isBN(mode) ? (mode === 'B-N' ? 1 : +mode[2]) : 0;
   const nPos = mode === '2B+' ? 2 : positron || mode === 'B+' || mode === 'B+A' || mode === 'B+P' ? 1 : 0;
   const q = qOf([[z, a, 1], [z + eff[0], a + eff[1], -1], [2, 4, -nA], [1, 1, -nP], [0, 1, -nN]]);
@@ -2190,6 +2190,28 @@ function pickNucleon(f, proton) {
   for (let j = 0; j < f.n; j++) if (!f.gone[j] && f.isP[j] === (proton ? 1 : 0)) c.push(j);
   return c.length ? c[(rnd() * c.length) | 0] : -1;
 }
+// EC or β⁺ where the data gives only "EC+B+": allowed-shape phase spaces. β⁺ needs Q > 2mₑc²; its Fermi
+// integral (positron, nonrelativistic Fermi function) against K+L capture, (π/2)q²·4(αZ)³ times a factor
+// for the relativistic density at the nucleus fitted to 11C, 13N, 18F, 64Cu and 68Ga (within a few %).
+const ecPlusMemo = new Map();
+function ecPlus(z, a) {
+  const key = z * 1000 + a; let r = ecPlusMemo.get(key);
+  if (r !== undefined) return r;
+  const Q = qOf([[z, a, 1], [z - 1, a, -1]]);
+  if (Q === null) r = 1 / (1 + (z / 40) ** 3);
+  else if (Q <= ME2 / 1000) r = 0;
+  else {
+    const W0 = 1 + (Q - ME2 / 1000) / 0.51099895, al = 1 / 137.036; let fb = 0;
+    for (let i = 0; i < 24; i++) {
+      const W = 1 + (W0 - 1) * (i + 0.5) / 24, p = Math.sqrt(W * W - 1), x = -2 * Math.PI * al * (z - 1) * W / p;
+      fb += p * W * (W0 - W) ** 2 * x / Math.expm1(x);
+    }
+    fb *= (W0 - 1) / 24;
+    const q = Q / 0.51099895, fec = Math.PI / 2 * q * q * 4.8 * (al * z) ** 3 * (1 + (z / 14.3) ** 2.16);
+    r = fb / (fb + fec);
+  }
+  ecPlusMemo.set(key, r); return r;
+}
 function decayStep(f) {
   const mode = f.mode, eff = MODE[mode];
   if (!eff || (eff[0] === 0 && eff[1] === 0)) {         // IT: a gamma, same nuclide; the chain stops here
@@ -2197,49 +2219,50 @@ function decayStep(f) {
   }
   const [dz, da] = eff, pz = f.z, pa = f.a;
   let pos = false;
-  // the nucleon that changes identity lights up
-  if (dz > 0) {                                         // beta-minus: a neutron becomes a proton
-    let j = pickNucleon(f, false);
-    for (let t = 0; t < 4 && f.dnJ && f.dnJ.includes(j); t++) j = pickNucleon(f, false);
-    if (j >= 0) { f.isP[j] = 1; f.fl[j] = 1; }
-    emitBeta(f.x, f.y, f.zz, -1, betaQ(pz, pa, -1), pz + 1);
-  } else if (mode.includes('A')) {                      // alpha: 2p2n leave together
-    if (mode !== 'A') {                                 // β-delayed: the beta (or capture) comes first
-      const minus = mode.startsWith('B-'), j = pickNucleon(f, !minus);
-      if (j >= 0) { f.isP[j] = minus ? 1 : 0; f.fl[j] = 1; }
-      if (minus) emitBeta(f.x, f.y, f.zz, -1, betaQ(pz, pa, -1), pz + 1);
-      else if (mode.startsWith('B+')) { emitBeta(f.x, f.y, f.zz, +1, betaQ(pz, pa, 1), pz - 1); pos = true; }
-      else emitNu(f.x, f.y, f.zz);
-    }
+  // the weak part first: each beta or capture turns one nucleon over, and that nucleon lights up
+  const w = mode.replace(/^2/, ''), nW = /^(B|EC)/.test(w) ? (mode[0] === '2' ? 2 : 1) : 0, minus = w.startsWith('B-');
+  const Qw = nW === 2 ? (decayQ(pz, pa, mode) ?? 0) / 2 : null;     // double beta: one step alone may be closed
+  for (let i = 0; i < nW; i++) {
+    const zi = pz + (minus ? i : -i);
+    let j = pickNucleon(f, !minus);
+    for (let t = 0; minus && t < 4 && f.dnJ && f.dnJ.includes(j); t++) j = pickNucleon(f, false);
+    if (j >= 0) { f.isP[j] = minus ? 1 : 0; f.fl[j] = 1; }
+    if (minus) { emitBeta(f.x, f.y, f.zz, -1, Qw ?? betaQ(pz, pa, -1), zi + 1); continue; }
+    const pPlus = w.startsWith('B+') ? 1 : w === 'EC+B+' ? ecPlus(pz, pa) : 0;
+    if (rnd() < pPlus) { emitBeta(f.x, f.y, f.zz, +1, Qw ?? betaQ(pz, pa, 1), zi - 1); pos = true; }
+    else { emitNu(f.x, f.y, f.zz); emitXray(f.x, f.y, f.zz, zi - 1); }
+  }
+  const zw = pz + (minus ? nW : -nW);                   // the intermediate nucleus that emits the particles
+  if (mode.includes('A')) {                             // alpha: 2p2n leave together
     const picked = [];
     for (const pr of [true, true, false, false]) { const j = pickNucleon(f, pr); if (j >= 0) { f.gone[j] = 1; picked.push(j); } }
-    emitAlpha(f, picked, decayQ(pz, pa, 'A'));
-  } else if (dz < 0) {                                  // EC / beta-plus: a proton becomes a neutron
+    emitAlpha(f, picked, decayQ(zw, pa, 'A'));
+  }
+  for (let i = /2P$/.test(mode) ? 2 : /P$/.test(mode) ? 1 : 0; i > 0; i--) {   // protons: one nucleon each, out
     const j = pickNucleon(f, true);
-    if (j >= 0) { f.isP[j] = 0; f.fl[j] = 1; }
-    // "EC+B+" has no split in the data: beta-plus wins at low Z, capture at high Z (rough)
-    const pPlus = mode.includes('EC') ? (mode.includes('B+') ? 1 / (1 + (pz / 40) ** 3) : 0) : 1;
-    if (rnd() < pPlus) { emitBeta(f.x, f.y, f.zz, +1, betaQ(pz, pa, 1), pz - 1); pos = true; }
-    else { emitNu(f.x, f.y, f.zz); emitXray(f.x, f.y, f.zz, pz - 1); }
+    if (j >= 0) { f.gone[j] = 1; fragWorldPos(f, j, _p); } else { _p[0] = f.x; _p[1] = f.y; _p[2] = f.zz; }
+    const d = randDir(), v = 7;
+    addPart({ k: 'ion', Z: 1, A: 1, x: _p[0], y: _p[1], z: _p[2], vx: d[0] * v, vy: d[1] * v, vz: d[2] * v, ax: randDir(), age: 0, life: 0.9 });
+    discover(1, 1, _p[0], _p[1], _p[2]);
   }
   eAdd(decayQ(pz, pa, mode, pos));
   // gamma lines of the parent, if ICRP-107 lists any
   const g = GIDX.get(pz * 1000 + pa);
   if (g !== undefined) for (let i = g >> 3, e = i + (g & 7); i < e; i++) if (rnd() * 100 < GL[i * 2 + 1]) emitGamma(f.x, f.y, f.zz, 0.8, GL[i * 2]);
   // delayed neutrons: beta decay leaves the daughter above its neutron separation energy
-  if (mode.startsWith('B-') && mode.endsWith('N')) {
-    const k = mode === 'B-N' ? 1 : +mode[2];
+  if (/N$/.test(mode)) {                                 // β-delayed (B-N … B-7N), or straight out (N, 2N)
+    const k = mode === 'B-N' || mode === 'N' ? 1 : mode === '2N' ? 2 : +mode[2];
     for (let i = 0; i < k; i++) {
       const q = f.dnJ && f.dnJ[i];
       const j = q !== undefined && q !== null && !f.gone[q] && !f.isP[q] ? q : pickNucleon(f, false);
       if (j >= 0) { f.gone[j] = 1; fragWorldPos(f, j, _p); } else { _p[0] = f.x; _p[1] = f.y; _p[2] = f.zz; }
       const d = randDir();
-      addNeutron(_p[0], _p[1], _p[2], d[0], d[1], d[2], V_FAST * 0.35, f.gen + 1, { delayed: true, par: f.fid ?? -1 }); kAdd(false);
+      addNeutron(_p[0], _p[1], _p[2], d[0], d[1], d[2], V_FAST * 0.35, f.gen + 1, { delayed: minus, par: f.fid ?? -1 }); kAdd(false);
     }
     ring(f.x, f.y, f.zz, randDir(), COL.dn, 2.4, 1.1, 0.5);
     flash(f.x, f.y, f.zz, 0.25, COL.dn, 2.5, 0.18);
     f.dnJ = null;
-    log(`delayed n ${isoHTML(pa, pz)} T½ ${fmtHL(f.hl)}${fmtMeV(decayQ(pz, pa, mode))}`, true, 3);
+    if (minus) log(`delayed n ${isoHTML(pa, pz)} T½ ${fmtHL(f.hl)}${fmtMeV(decayQ(pz, pa, mode))}`, true, 3);
   }
   f.z += dz; f.a += da;
   discover(f.z, f.a, f.x, f.y, f.zz);
