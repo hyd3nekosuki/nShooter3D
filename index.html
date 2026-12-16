@@ -291,6 +291,31 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   .stats { display: grid; grid-template-columns: auto auto; gap: 10px 36px; margin-top: 34px; text-align: left; font-weight: 300; }
   .stats div:nth-child(odd) { font-size: 11px; letter-spacing: .3em; opacity: .5; align-self: end; }
   .stats div:nth-child(even) { font-size: 26px; font-variant-numeric: tabular-nums; text-align: right; }
+  /* result screen: the family tree of the chains */
+  #tree { position: fixed; left: 50%; transform: translateX(-50%); bottom: 58px; width: min(960px, calc(100vw - 48px));
+          height: min(42vh, 360px); display: flex; flex-direction: column; background: rgba(7,10,24,.86);
+          border: 1px solid rgba(160,190,255,.16); border-radius: 12px; -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+          font-weight: 300; transition: opacity .5s; z-index: 5; touch-action: none; }
+  #tree.off { opacity: 0; pointer-events: none; }
+  #tree.min { height: auto; }
+  #tree.min #treeBody, #tree.min #treeKey { display: none; }
+  #treeHead { display: flex; align-items: center; gap: 12px; padding: 8px 10px 4px 14px; font-size: 11px; letter-spacing: .16em; white-space: nowrap; }
+  #treeHead b { font-weight: 400; letter-spacing: .3em; cursor: pointer; }
+  #treeHead i { font-style: normal; cursor: pointer; padding: 2px 9px; border-radius: 10px; opacity: .75; -webkit-tap-highlight-color: transparent; }
+  #treeHead i:hover { background: rgba(120,160,255,.16); opacity: 1; }
+  #treeHead i.dis { opacity: .2; pointer-events: none; }
+  #treeIdx { opacity: .75; font-variant-numeric: tabular-nums; }
+  #treeStat { opacity: .6; flex: 1; overflow: hidden; text-overflow: ellipsis; }
+  #treeBody { position: relative; flex: 1; min-height: 0; }
+  #treeCv { position: absolute; inset: 0; width: 100%; height: 100%; }
+  #treeTip { position: absolute; pointer-events: none; font-size: 12px; background: rgba(6,10,24,.92); border: 1px solid rgba(160,190,255,.18);
+             padding: 6px 10px; border-radius: 6px; line-height: 1.65; white-space: nowrap; opacity: 0; transition: opacity .12s; }
+  #treeTip.show { opacity: 1; }
+  #treeTip .dim { opacity: .55; font-size: 11px; }
+  #treeKey { font-size: 10px; letter-spacing: .05em; opacity: .6; padding: 0 14px 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #treeKey i { font-style: normal; margin: 0 .3em 0 .9em; }
+  #treeKey i:first-child { margin-left: 0; }
+  body.treeOn #info { bottom: calc(68px + min(42vh, 360px)); }
   #err { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; font-size: 15px; opacity: .8; }
   /* narrow phones: tighter type, nothing runs off the edge */
   @media (max-width: 560px) {
@@ -303,6 +328,13 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     #legend { bottom: 60px; left: 16px; font-size: 10px; }
     #chartBtn { right: 14px; }
     #viewBtn { right: auto; left: 14px; bottom: 12px; }
+    #tree { width: calc(100vw - 16px); bottom: 92px; height: 44vh; }
+    #treeHead { gap: 6px; letter-spacing: .08em; padding-left: 12px; }
+    #treeHead b { letter-spacing: .2em; }
+    #treeTip { white-space: normal; width: max-content; max-width: 78vw; }
+    #treeKey { white-space: normal; line-height: 1.7; padding-bottom: 6px; }
+    #treeKey i { margin-left: .6em; }
+    body.treeOn #info { bottom: calc(102px + 44vh); }
   }
 </style>
 </head>
@@ -329,6 +361,11 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 <div id="overLine" class="hud off"></div>
 <div id="legend" class="hud off"><i style="color:#4fc3ff">●</i>β⁻<i style="color:#ff6bc7">●</i>β⁺ / EC<i style="color:#ff9a52">●</i>α<i style="color:#f2f6ff">●</i>stable<i>│</i>height = half-life</div>
 <div id="info"></div>
+<div id="tree" class="off">
+  <div id="treeHead"><b id="treeTitle">CHAIN</b><i id="treePrev">‹</i><span id="treeIdx"></span><i id="treeNext">›</i><span id="treeStat"></span><i id="treeMin">▾</i></div>
+  <div id="treeBody"><canvas id="treeCv"></canvas><div id="treeTip"></div></div>
+  <div id="treeKey"><i style="color:#ff7a66">●</i>²³⁵U<i style="color:#a98bff">●</i>²³⁹Pu<i style="color:#ffb455">┄</i>delayed&nbsp;n<i>│</i>lost&nbsp;n<i style="color:#43c9b8">●</i>²³⁸U<i style="color:#72e27e">●</i>¹⁰B<i style="color:#b4bedf">●</i>Cd<i style="color:#d6a2f2">●</i>poison<i style="color:#8aa0c8">·</i>escaped</div>
+</div>
 <div id="chartBtn" class="off"></div>
 <div id="viewBtn" class="ibtn off" title="reset view (R)"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.5"/><path d="M12 2.5v4M12 17.5v4M2.5 12h4M17.5 12h4"/></svg></div>
 <div id="sndBtn" class="ibtn" title="sound (M)"><svg viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path class="w" d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/><path class="x" d="M15.5 9.5l5 5M20.5 9.5l-5 5"/></svg></div>
@@ -1217,7 +1254,7 @@ function makeNucleus(type, x, y, z, vz) {
 // 238U + n -> 239U*: the neutron's binding energy (S_n of 239U, from the masses: 4.806 MeV) leaves as a gamma cascade
 const SN_U239 = sepN(92, 239) ?? 4.806;
 function capture(n, b) {
-  SND.capture(n.x);
+  SND.capture(n.x); linFate(b, 'c');
   discover(92, 238, n.x, n.y, n.z);
   // the nucleon nearest to where the neutron came in is the new one: it lights up as it joins
   axisAngle(n.ax, n.ang, n.rot);
@@ -1275,9 +1312,22 @@ function captureP238(speed) {
 }
 
 // --- neutrons -------------------------------------------------------
+// ---- lineage: who begot whom, for the family tree on the result screen ------------------
+// One node per ship shot / source neutron (the roots) and per fission; every neutron remembers the node
+// it came from (par), and each node counts what became of its neutrons: fissions are its children,
+// the rest were captured by 238U (c), absorbed by 10B (B) or Cd (C), taken by a poison (x), or escaped.
+let LIN = [];
+function linNode(o) {
+  if (state !== ST_PLAY) return -1;
+  o.out = 0; o.fate = { c: 0, B: 0, C: 0, x: 0 };
+  LIN.push(o); return LIN.length - 1;
+}
+const linFate = (b, key) => { const o = b.par >= 0 ? LIN[b.par] : null; if (o) o.fate[key]++; };
 function addNeutron(x, y, z, dx, dy, dz, speed, gen, opt = {}) {
   if (neutrons.length > 240) neutrons.shift();
-  neutrons.push({ x, y, z, vx: dx * speed, vy: dy * speed, vz: dz * speed, speed, gen, age: 0,
+  const par = opt.par ?? -1;
+  if (par >= 0 && LIN[par]) LIN[par].out++;
+  neutrons.push({ x, y, z, vx: dx * speed, vy: dy * speed, vz: dz * speed, speed, gen, age: 0, par,
                   observe: !!opt.observe, delayed: !!opt.delayed, demo: !!opt.demo, source: !!opt.source, last: null, lastT: 0 });
 }
 function reactionP(speed, fast) {
@@ -1436,7 +1486,7 @@ function sourceNeutron() {
     if (gap > 1.4) break;
   }
   const [x0, y0, z0] = best, d = norm3([ship.x - x0, ship.y - y0, 0.2 - z0]);
-  addNeutron(x0, y0, z0, d[0], d[1], d[2], V_FAST * 0.4, 0, { source: true });
+  addNeutron(x0, y0, z0, d[0], d[1], d[2], V_FAST * 0.4, 0, { source: true, par: linNode({ k: 'src', p: -1, g: 0, t: playClock }) });
   ring(x0, y0, z0, d, COL.white, 2.2, 1.4, 0.6);
   floatTag('<i>SOURCE</i>n', 'src', x0, y0, z0);
 }
@@ -1519,7 +1569,7 @@ function absorbIn(zn, b) {
     if (d < bd) { bd = d; best = a; }
   }
   if (!best) return false;
-  b.dead = true; zn.live--;
+  b.dead = true; zn.live--; linFate(b, zn.kind === 'B10' ? 'B' : 'C');
   if (zn.kind === 'B10') b10Capture(best, b); else cdCapture(best, b);
   if (zn.live <= 0 && state === ST_PLAY) {
     score += 300;
@@ -1733,6 +1783,9 @@ function startFission(nu, n) {
                R, RH, RL, D0, D1, AH, AL, Ac, h, l, nuH, nuL, gen: n.gen, t: 0, observe: n.observe, ph,
                Zc: table.Zc, Acomp: table.Ac };
   fissions.push(ev);
+  { const pn = n.par >= 0 ? LIN[n.par] : null;
+    ev.fid = linNode({ k: 'fis', p: pn ? n.par : -1, g: pn ? pn.g + 1 : 1, t: playClock, fu: nu.type === 'PU' ? 'P' : 'U',
+                       h: [h.Z, h.A], l: [l.Z, l.A], nu: nTot, d: !!n.delayed, ex: climaxT > 0, o: !!n.observe }); }
   if (state === ST_PLAY) fisTimes.push(playClock);
   kAdd(false, nTot);
   fissionCount++; heat += 1; SND.hit(n.gen, nu.x);
@@ -1845,7 +1898,7 @@ function scission(ev) {
       // fragment spin is generated after scission, independently for each fragment (Wilson et al., Nature 2021)
       prompt: Array.from({ length: nPrompt }, () => rand(0.015, 0.14)),
       gammas: Array.from({ length: 2 + (rnd() < 0.5 ? 1 : 0) }, () => rand(0.12, 0.42)),
-      gen: ev.gen, timer: 0, mode: null, done: false, poison: false, fade: 1, observe: ev.observe,
+      gen: ev.gen, fid: ev.fid, timer: 0, mode: null, done: false, poison: false, fade: 1, observe: ev.observe,
       us, fax, flip, prevIdeal: null, shT: 1,
     };
     discover(f.z, f.a, f.x, f.y, f.zz);
@@ -1935,7 +1988,7 @@ function decayStep(f) {
       const j = q !== undefined && q !== null && !f.gone[q] && !f.isP[q] ? q : pickNucleon(f, false);
       if (j >= 0) { f.gone[j] = 1; fragWorldPos(f, j, _p); } else { _p[0] = f.x; _p[1] = f.y; _p[2] = f.zz; }
       const d = randDir();
-      addNeutron(_p[0], _p[1], _p[2], d[0], d[1], d[2], V_FAST * 0.35, f.gen + 1, { delayed: true }); kAdd(false);
+      addNeutron(_p[0], _p[1], _p[2], d[0], d[1], d[2], V_FAST * 0.35, f.gen + 1, { delayed: true, par: f.fid ?? -1 }); kAdd(false);
     }
     ring(f.x, f.y, f.zz, randDir(), COL.dn, 2.4, 1.1, 0.5);
     flash(f.x, f.y, f.zz, 0.25, COL.dn, 2.5, 0.18);
@@ -1997,7 +2050,7 @@ function fire(observe) {
   // the longer the press, the slower (more reactive) the neutron
   const ch = ship.charge < 0 ? 0 : clamp(ship.charge / 0.9, 0, 1);
   const sp = observe ? V_FAST * 0.4 : V_FAST * (1 - 0.72 * ch);
-  addNeutron(ship.x, ship.y, -1.0, 0, 0, -1, sp, 0, { observe }); kAdd(true);
+  addNeutron(ship.x, ship.y, -1.0, 0, 0, -1, sp, 0, { observe, par: linNode({ k: 'shot', p: -1, g: 0, t: playClock, o: observe }) }); kAdd(true);
   SND.fire(observe);
   flash(ship.x, ship.y, -1.0, 0.16, observe ? COL.gamma : COL.neutron, 2.5, 0.12);
   ship.charge = -1;
@@ -2153,7 +2206,7 @@ function update(rdt) {
     for (const f of frags) {
       if (!f.poison) continue;
       const dx = b.x - f.x, dy = b.y - f.y, dz = b.z - f.zz, rr = f.R + 0.3;
-      if (dx * dx + dy * dy + dz * dz < rr * rr) { b.dead = true; poisonCapture(f); break; }
+      if (dx * dx + dy * dy + dz * dz < rr * rr) { b.dead = true; linFate(b, 'x'); poisonCapture(f); break; }
     }
   }
   compact(neutrons, notDead);
@@ -2182,7 +2235,7 @@ function update(rdt) {
       const j = pickNucleon(f, false);
       if (j >= 0) { f.gone[j] = 1; fragWorldPos(f, j, _p); } else { _p[0] = f.x; _p[1] = f.y; _p[2] = f.zz; }
       const d = norm3([...randDir()].map((v, q) => v + f.dir[q] * 0.85));
-      addNeutron(_p[0], _p[1], _p[2], d[0], d[1], d[2], V_FAST * rand(0.75, 1.0), f.gen + 1);
+      addNeutron(_p[0], _p[1], _p[2], d[0], d[1], d[2], V_FAST * rand(0.75, 1.0), f.gen + 1, { par: f.fid ?? -1 });
     }
     for (let i = f.gammas.length - 1; i >= 0; i--) {
       if (f.age < f.gammas[i]) continue;
@@ -2569,13 +2622,14 @@ function openChart() {
   for (const k of discovered.keys()) if (REACH.has(k)) f++;
   $('vFound').innerHTML = `${f}<small style="font-size:12px;opacity:.5"> / ${REACH.size}</small>`;
   setInfo('');
+  if (state === ST_OVER) treeShow(); else treeHide();
 }
 function closeChart() {
   chartOn = false;
   for (const id of ['chartHud', 'legend', 'overLine']) $(id).classList.add('off');
   $('chartBtn').classList.add('off'); $('viewBtn').classList.add('off');
   for (const l of chartLabels) l.el.style.display = 'none';
-  setInfo('');
+  setInfo(''); treeHide();
 }
 function panChart(dx, dy) {
   const k = chartCam.dist * 0.0016, cy = Math.cos(chartCam.yaw), sy = Math.sin(chartCam.yaw);
@@ -3300,7 +3354,7 @@ function startGame() {
   runNuclides = new Set(); runNew = new Set(); clearNewFx();
   ship.x = ship.tx = 0; ship.y = ship.ty = -1.2; ship.power = 1; ship.charge = -1;
   slowT = 0; focus = null;
-  Object.assign(kStat, { F: 0, S: 0, shown: '', t: 0 }); eRun = 0; eRunC = 0; sourceT = 0.9;
+  Object.assign(kStat, { F: 0, S: 0, shown: '', t: 0 }); eRun = 0; eRunC = 0; sourceT = 0.9; LIN = []; treeHide();
   zoneT = ABS.first; zoneN = 0;
   fisTimes = []; playClock = 0; climaxT = 0; climaxCool = 0; hitStop = 0; document.body.classList.remove('climax');
   for (const k in hud) hud[k] = -1;
@@ -3365,6 +3419,197 @@ $('viewBtn').addEventListener('click', () => { G.inertia = false; resetChartCam(
 $('titleChart').addEventListener('click', () => { SND.init(); if (state === ST_TITLE) { state = ST_CHART; openChart(); } });
 // the run's summary line sits at the top centre; when it is wide (or wraps on a phone) it would cover the
 // NUCLIDES FOUND counter at the top left, so the counter steps down below it
+// =====================================================================
+//  result screen: the family tree of the run's chains
+//  A family is everything one ship shot (or the source neutron) set off. The biggest comes first;
+//  ‹ › walk through the rest. Generations run left to right, each fission a dot (²³⁵U red, ²³⁹Pu violet),
+//  joined to the fission whose neutron caused it (amber dashes: a delayed neutron). Short ticks are that
+//  fission's neutrons that went nowhere: captured, absorbed or escaped. Point at a dot for its story.
+// =====================================================================
+const TREE = { fams: [], kids: [], i: 0, lay: null, hover: -1, pos: null };
+const SUP = '⁰¹²³⁴⁵⁶⁷⁸⁹';
+const isoTxt = (a, z) => String(a).replace(/\d/g, (d) => SUP[d]) + (EL[z] || '?');
+const TREE_COL = { U: '#ff7a66', P: '#a98bff', c: '#43c9b8', B: '#72e27e', C: '#b4bedf', x: '#d6a2f2', e: 'rgba(138,160,200,.45)' };
+function treeShow() {
+  const kids = LIN.map(() => []);
+  LIN.forEach((o, i) => { if (o.p >= 0) kids[o.p].push(i); });
+  const fams = [];
+  LIN.forEach((o, i) => {
+    if (o.p >= 0) return;
+    let nf = 0, depth = 0, t1 = o.t, nd = 0;
+    const st = [i];
+    while (st.length) {
+      const j = st.pop(), q = LIN[j];
+      if (q.k === 'fis') { nf++; depth = Math.max(depth, q.g); t1 = Math.max(t1, q.t); if (q.d) nd++; }
+      for (const c of kids[j]) st.push(c);
+    }
+    if (nf) fams.push({ root: i, nf, depth, t0: o.t, t1, nd });
+  });
+  fams.sort((a, b) => b.nf - a.nf || b.depth - a.depth || a.t0 - b.t0);
+  Object.assign(TREE, { fams, kids, i: 0, hover: -1 });
+  document.body.classList.add('treeOn');
+  $('tree').classList.remove('off');
+  treeSelect(0);
+}
+function treeHide() { $('tree').classList.add('off'); document.body.classList.remove('treeOn'); $('treeTip').classList.remove('show'); }
+function treeSelect(i) {
+  const n = TREE.fams.length;
+  TREE.i = clamp(i, 0, Math.max(0, n - 1)); TREE.hover = -1; $('treeTip').classList.remove('show');
+  $('treePrev').classList.toggle('dis', TREE.i <= 0); $('treeNext').classList.toggle('dis', TREE.i >= n - 1);
+  $('treeIdx').textContent = n ? `${TREE.i + 1} / ${n}` : '';
+  const f = TREE.fams[TREE.i];
+  if (!f) {
+    TREE.lay = null;
+    $('treeStat').textContent = 'no fission this run';
+  } else {
+    TREE.lay = treeLayout(f.root);
+    const narrow = innerWidth < 560;
+    $('treeStat').textContent = narrow
+      ? `${f.nf} fis · ${f.depth} gen · ${f.t0.toFixed(0)}–${f.t1.toFixed(0)} s`
+      : `${f.nf} fission${f.nf > 1 ? 's' : ''} · ${f.depth} generation${f.depth > 1 ? 's' : ''}${f.nd ? ` · ${f.nd} by delayed n` : ''} · ${f.t0.toFixed(1)}–${f.t1.toFixed(1)} s`;
+  }
+  treeDraw();
+}
+// a tidy tree: x = generation, y = leaves in order of time, a parent midway between its first and last child
+function treeLayout(root) {
+  const nodes = [];
+  let leaves = 0, maxG = 0, minG = 99;
+  const walk = (j) => {
+    const q = LIN[j], ch = TREE.kids[j].slice().sort((a, b) => LIN[a].t - LIN[b].t);
+    const nd = { j, g: q.g, kids: [] };
+    nodes.push(nd);
+    maxG = Math.max(maxG, q.g); minG = Math.min(minG, q.g);
+    if (!ch.length) nd.y = leaves++;
+    else { for (const c of ch) nd.kids.push(walk(c)); nd.y = (nd.kids[0].y + nd.kids[nd.kids.length - 1].y) / 2; }
+    return nd;
+  };
+  walk(root);
+  return { nodes, leaves, maxG, minG };
+}
+function treeDraw() {
+  const cv = $('treeCv'), r = cv.getBoundingClientRect(), dpr = Math.min(2, devicePixelRatio || 1);
+  if (!r.width || !r.height) return;
+  if (cv.width !== Math.round(r.width * dpr) || cv.height !== Math.round(r.height * dpr)) { cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr); }
+  const g = cv.getContext('2d');
+  g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, r.width, r.height);
+  const L = TREE.lay;
+  TREE.pos = null;
+  if (!L) return;
+  const W = r.width, H = r.height, padL = 16, padR = 16, padT = 10, padB = 20, stubRoom = 26;
+  const cols = L.maxG - L.minG, rows = L.leaves;
+  const colW = cols ? Math.min(120, (W - padL - padR - stubRoom) / cols) : 0;
+  const rowH = rows > 1 ? Math.min(28, (H - padT - padB) / (rows - 1)) : 0;
+  const x0 = padL + Math.max(0, (W - padL - padR - stubRoom - colW * cols) / 2);
+  const y0 = padT + Math.max(0, (H - padT - padB - rowH * (rows - 1)) / 2);
+  const X = (nd) => x0 + (nd.g - L.minG) * colW, Y = (nd) => y0 + nd.y * rowH;
+  const rN = rows > 1 ? clamp(rowH * 0.32, 1.7, 5) : 5;
+  // the hovered fission's ancestry, to light its line back to the shot
+  const anc = new Set();
+  for (let j = TREE.hover; j >= 0; j = LIN[j].p) anc.add(j);
+  // generation guides
+  g.font = '9px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+  const every = Math.max(1, Math.ceil(22 / Math.max(colW, 1)));
+  for (let k = 0; k <= cols; k++) {
+    const x = x0 + k * colW, gen = L.minG + k;
+    g.strokeStyle = 'rgba(150,180,255,.07)'; g.lineWidth = 1;
+    g.beginPath(); g.moveTo(x, padT - 4); g.lineTo(x, H - padB + 2); g.stroke();
+    if (k % every === 0) { g.fillStyle = 'rgba(200,215,255,.45)'; g.fillText(gen === 0 ? 'shot' : `g${gen}`, x, H - 6); }
+  }
+  // edges
+  const lw = rows > 60 ? 0.8 : 1.2;
+  for (const nd of L.nodes) for (const c of nd.kids) {
+    const q = LIN[c.j], hi = anc.has(c.j);
+    const xa = X(nd), ya = Y(nd), xb = X(c), yb = Y(c), m = (xb - xa) * 0.5;
+    g.setLineDash(q.d ? [3, 3] : []);
+    g.strokeStyle = q.d ? (hi ? '#ffd08a' : 'rgba(255,170,80,.8)') : hi ? 'rgba(220,240,255,.95)' : 'rgba(150,200,255,.45)';
+    g.lineWidth = hi ? lw + 1 : lw;
+    g.beginPath(); g.moveTo(xa, ya); g.bezierCurveTo(xa + m, ya, xb - m, yb, xb, yb); g.stroke();
+  }
+  g.setLineDash([]);
+  // lost neutrons: a fan of short ticks to the right of each fission
+  if (rows <= 1 || rowH >= 6) {
+    const len = Math.min(colW ? colW * 0.3 : 16, 15), spread = rows > 1 ? Math.min(0.9, rowH / 18) : 0.9;
+    for (const nd of L.nodes) {
+      const q = LIN[nd.j];
+      if (q.k !== 'fis') continue;
+      const lost = [];
+      for (const k of ['c', 'B', 'C', 'x']) for (let i = 0; i < q.fate[k]; i++) lost.push(k);
+      let esc = q.out - nd.kids.length - lost.length;
+      while (esc-- > 0) lost.push('e');
+      const n = Math.min(lost.length, 7), x = X(nd), y = Y(nd);
+      for (let i = 0; i < n; i++) {
+        const a = n > 1 ? -spread + 2 * spread * i / (n - 1) : 0, ex = x + Math.cos(a) * len, ey = y + Math.sin(a) * len;
+        g.strokeStyle = 'rgba(150,180,230,.22)'; g.lineWidth = 0.8;
+        g.beginPath(); g.moveTo(x + Math.cos(a) * rN, y + Math.sin(a) * rN); g.lineTo(ex, ey); g.stroke();
+        if (lost[i] !== 'e') { g.fillStyle = TREE_COL[lost[i]]; g.beginPath(); g.arc(ex, ey, 1.6, 0, TAU); g.fill(); }
+      }
+    }
+  }
+  // nodes
+  const pos = [];
+  const labels = rows <= 1 || (rowH >= 15 && colW >= 50);
+  g.textAlign = 'center'; g.font = '9px system-ui, sans-serif';
+  for (const nd of L.nodes) {
+    const q = LIN[nd.j], x = X(nd), y = Y(nd), hi = anc.has(nd.j);
+    pos.push([x, y, nd.j]);
+    if (q.k !== 'fis') {                                   // the root: the ship's shot (a chevron) or the source neutron (a ring)
+      g.strokeStyle = 'rgba(235,242,255,.9)'; g.lineWidth = 1.3;
+      g.beginPath();
+      if (q.k === 'src') g.arc(x, y, 4, 0, TAU);
+      else { g.moveTo(x - 4, y - 4); g.lineTo(x + 2, y); g.lineTo(x - 4, y + 4); }
+      g.stroke();
+      continue;
+    }
+    if (q.ex) { g.fillStyle = 'rgba(255,215,110,.22)'; g.beginPath(); g.arc(x, y, rN * 2.1, 0, TAU); g.fill(); }
+    g.fillStyle = TREE_COL[q.fu];
+    g.beginPath(); g.arc(x, y, hi ? rN * 1.35 : rN, 0, TAU); g.fill();
+    if (nd.j === TREE.hover) { g.strokeStyle = '#fff'; g.lineWidth = 1.2; g.beginPath(); g.arc(x, y, rN * 1.35 + 2.5, 0, TAU); g.stroke(); }
+    if (labels) { g.fillStyle = 'rgba(220,230,255,.55)'; g.fillText(`${isoTxt(q.h[1], q.h[0])} ${isoTxt(q.l[1], q.l[0])}`, x, y + rN + 10); }
+  }
+  TREE.pos = pos;
+}
+function treeTip(px, py) {
+  const P = TREE.pos;
+  let best = -1, bd = 14 * 14;
+  if (P) for (const [x, y, j] of P) { const d = (x - px) ** 2 + (y - py) ** 2; if (d < bd) { bd = d; best = j; } }
+  if (best === TREE.hover) return;
+  TREE.hover = best;
+  treeDraw();
+  const tip = $('treeTip');
+  if (best < 0) { tip.classList.remove('show'); return; }
+  const q = LIN[best];
+  let html;
+  if (q.k !== 'fis') html = `${q.k === 'src' ? 'SOURCE neutron' : q.o ? 'observe beam' : 'ship shot'} <span class="dim">${q.t.toFixed(1)} s</span>`;
+  else {
+    const nk = TREE.kids[best].length, f = q.fate, esc = Math.max(0, q.out - nk - f.c - f.B - f.C - f.x);
+    const fate = [[nk, 'fission'], [f.c, isoHTML(238, 92)], [f.B, isoHTML(10, 5)], [f.C, 'Cd'], [f.x, 'poison'], [esc, 'escaped']]
+      .filter(([v]) => v > 0).map(([v, k]) => `${k} ${v}`).join(' · ');
+    html = `<b>g${q.g}</b> <span class="dim">${q.t.toFixed(1)} s${q.d ? ' · by a delayed n' : ''}${q.ex ? ' · EXCURSION' : ''}</span><br>` +
+           `${q.fu === 'P' ? isoHTML(239, 94) : isoHTML(235, 92)} → ${isoHTML(q.h[1], q.h[0])} + ${isoHTML(q.l[1], q.l[0])}${q.nu ? ` + ${q.nu}n` : ''}<br>` +
+           `<span class="dim">${q.out} n → ${fate || '—'}</span>`;
+  }
+  tip.innerHTML = html; tip.classList.add('show');
+  const br = $('treeBody').getBoundingClientRect(), tr = tip.getBoundingClientRect();
+  const [x, y] = P.find((p) => p[2] === best);
+  let lx = x + 14, ly = y - tr.height - 8;
+  if (lx + tr.width > br.width - 4) lx = x - tr.width - 14;
+  if (lx < 4) lx = 4;
+  if (ly < 4) ly = y + 14;
+  if (ly + tr.height > br.height) ly = Math.max(4, br.height - tr.height - 4);
+  tip.style.left = lx + 'px'; tip.style.top = ly + 'px';
+}
+{
+  const cv = $('treeCv'), at = (e) => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+  cv.addEventListener('pointermove', (e) => treeTip(...at(e)));
+  cv.addEventListener('pointerdown', (e) => treeTip(...at(e)));
+  cv.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') treeTip(-1e4, -1e4); });
+  $('treePrev').addEventListener('click', () => treeSelect(TREE.i - 1));
+  $('treeNext').addEventListener('click', () => treeSelect(TREE.i + 1));
+  const toggle = () => { $('tree').classList.toggle('min'); $('treeMin').textContent = $('tree').classList.contains('min') ? '▴' : '▾'; if (!$('tree').classList.contains('min')) treeDraw(); };
+  $('treeMin').addEventListener('click', toggle); $('treeTitle').addEventListener('click', toggle);
+  for (const id of ['tree']) $(id).addEventListener('wheel', (e) => e.stopPropagation());
+  addEventListener('resize', () => { if (!$('tree').classList.contains('off')) treeSelect(TREE.i); });
+}
 function placeChartHud() {
   const hudEl = $('chartHud'), ol = $('overLine');
   hudEl.style.top = '';
