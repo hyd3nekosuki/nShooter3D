@@ -2840,17 +2840,24 @@ for (const k in TERN) {                                  // per fission
 // would have spent it on (S_n + ~1.3 MeV each). The particle's own yield stays the measured one.
 const EPS_N = 1.3, ternMass = (z, a) => z === 2 && a === 4 ? DHE : z === 1 && a === 1 ? DH : dM(z, a);
 const tc = { w: 0, m: 0 }, CBRT = Float32Array.from({ length: 260 }, (_, a) => Math.cbrt(a));
-function ternChan(zD, aD, aO, z, a, nMax, T) {             // donor (zD, aD), other fragment of mass aO; zO = ZC − zD
-  tc.w = 0; tc.m = 0;
-  const zR = zD - z, aR = aD - a; if (zR < 1 || aR <= zR) return tc;
+const tb = { S: NaN, m: 0 };
+function ternBind(zD, aD, z, a) {                            // S (MeV) to free the particle from the donor; neutrons kept (uncapped)
+  tb.S = NaN; tb.m = 0;
+  const zR = zD - z, aR = aD - a; if (zR < 1 || aR <= zR) return tb;
   const mD = dM(zD, aD), mT = ternMass(z, a); let m0 = dM(zR, aR);
-  if (mD === undefined || mT === undefined || m0 === undefined) return tc;
-  const S = (m0 + mT - mD) / 1000; let E = S, m = 0;   // MeV
-  while (m < nMax && DECAY.has(zR * 1000 + aR + m + 1)) {
+  if (mD === undefined || mT === undefined || m0 === undefined) return tb;
+  const S = (m0 + mT - mD) / 1000; let E = S, m = 0;
+  while (m < 8 && DECAY.has(zR * 1000 + aR + m + 1)) {
     const m1 = dM(zR, aR + m + 1); if (m1 === undefined) break;
     const c = (m0 + DN - m1) / 1000 + EPS_N; if (E < c / 2) break;
     E -= c; m0 = m1; m++;
   }
+  tb.S = S; tb.m = m; return tb;
+}
+function ternChan(zD, aD, aO, z, a, nMax, T, S = NaN, mF = 0) {   // donor (zD, aD), other fragment of mass aO; zO = ZC − zD
+  tc.w = 0; tc.m = 0;
+  if (S !== S) { ternBind(zD, aD, z, a); S = tb.S; mF = tb.m; if (S !== S) return tc; }
+  const zR = zD - z, aR = aD - a, m = Math.min(mF, nMax);
   if (!REACH.has(zR * 1000 + aR + m)) return tc;           // the chart's reachable set stays closed
   const zO = TZC - zD, d = 0.6 * (CBRT[aD] + CBRT[aO] + 2 * CBRT[a]), u = a / aR;
   const dV = 1.44 * (zO * z / d + z * zR / (d * (1 + u)) + zO * zR / (d * (2 + u)) - zO * zD / (2 * d));
@@ -2884,10 +2891,11 @@ function ternStep(t) {                                       // one neutron numb
   TZC = t.Zc;
   if (!t.tern) {
     const tn = TERN[t.Zc === 94 ? 'PU' : 'U235'], NT = tn.y.length;
-    t.tern = { tn, T: t.Zc === 94 ? 1.4 : 1.3, W: new Float64Array(NT), acc: new Float32Array(NT * RK.length), k: 0 };
+    t.tern = { tn, T: t.Zc === 94 ? 1.4 : 1.3, W: new Float64Array(NT), acc: new Float32Array(NT * RK.length), k: 0,
+               bS: new Float32Array(YN * NT).fill(NaN), bM: new Int8Array(YN * NT).fill(-1) };   // binding per (row, particle), while building
   }
   const tt = t.tern; if (tt.k >= t.dist.length) return true;
-  const { tn, T, W, acc } = tt, NT = tn.y.length, RKn = RK.length, k = tt.k++;
+  const { tn, T, W, acc, bS, bM } = tt, NT = tn.y.length, RKn = RK.length, k = tt.k++;
   const q = ternQ ??= new Int32Array(YN);                    // per particle: donors out, remnants in (acc)
   {
     const pk = t.dist[k]; if (!(pk > 0)) return tt.k >= t.dist.length;
@@ -2902,18 +2910,22 @@ function ternStep(t) {                                       // one neutron numb
       const pi = pk * t.y[p] / Zk;
       for (let d = 0; d < 2; d++) {
         const D = d ? q[p] : p, O = d ? p : q[p];
-        for (let i = 0; i < NT; i++) {
-          const [z, a] = tn.y[i], c = ternChan(YZ[D], YA[D], YA[O], z, a, k, T);
+        const zD = YZ[D], aD = YA[D], jd = RIX.get(zD * 1000 + aD);
+        for (let i = 0, b = D * NT; i < NT; i++, b++) {
+          const z = tn.y[i][0], a = tn.y[i][1];
+          if (bM[b] < 0) { ternBind(zD, aD, z, a); bS[b] = tb.S; bM[b] = tb.m; }
+          if (bS[b] !== bS[b]) continue;
+          const c = ternChan(zD, aD, YA[O], z, a, k, T, bS[b], bM[b]);
           if (!(c.w > 0)) continue;
-          const w = pi * c.w; W[i] += w;
-          const jd = RIX.get(YZ[D] * 1000 + YA[D]), jr = RIX.get((YZ[D] - z) * 1000 + YA[D] - a + c.m);
+          const w = pi * c.w, jr = RIX.get((zD - z) * 1000 + aD - a + c.m); W[i] += w;
           if (jd !== undefined) acc[i * RKn + jd] -= w;
           if (jr !== undefined) acc[i * RKn + jr] += w;
         }
       }
     }
   }
-  return tt.k >= t.dist.length;
+  if (tt.k < t.dist.length) return false;
+  tt.bS = tt.bM = null; return true;
 }
 // everything a fission in this game can reach: any fragment with a nonzero yield, and its daughters
 const REACH = (() => {
