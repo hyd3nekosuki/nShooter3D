@@ -1989,12 +1989,11 @@ function startFission(nu, n) {
     uf[i * 3] = x; uf[i * 3 + 1] = y; uf[i * 3 + 2] = z;
   }
   const ev = { x: nu.x, y: nu.y, z: nu.z, vz: nu.vz, type: nu.type, axis, p0, uf, side, isP, N,
-               R, RH, RL, D0, D1, AH, AL, Ac, h, l, lcp, nuH, nuL, gen: n.gen, t: 0, observe: n.observe, ph,
-               Zc: table.Zc, Acomp: table.Ac };
+               R, RH, RL, D0, D1, AH, AL, Ac, h, l, lcp, nuH, nuL, gen: n.gen, t: 0, observe: n.observe, ph };
   fissions.push(ev);
   { const pn = n.par >= 0 ? LIN[n.par] : null;
     ev.fid = linNode({ k: 'fis', p: pn ? n.par : -1, g: pn ? pn.g + 1 : 1, t: playClock, fu: nu.type === 'PU' ? 'P' : 'U',
-                       h: h.Z * 1000 + h.A, l: l.Z * 1000 + l.A, nu: nTot, d: !!n.delayed, ex: climaxT > 0, o: !!n.observe }); }
+                       h: h.Z * 1000 + h.A, l: l.Z * 1000 + l.A, tp: lcp ? lcp.Z * 1000 + lcp.A : 0, nu: nTot, d: !!n.delayed, ex: climaxT > 0, o: !!n.observe }); }
   if (state === ST_PLAY) fisTimes.push(playClock);
   kAdd(false, nTot);
   fissionCount++; heat += 1; SND.hit(n.gen, nu.x);
@@ -2802,7 +2801,7 @@ function ternChan(zD, aD, aO, z, a, nMax, T) {             // donor (zD, aD), ot
     const c = (m0 + DN - m1) / 1000 + EPS_N; if (E < c / 2) break;
     E -= c; m0 = m1; m++;
   }
-  if (!DECAY.has(zR * 1000 + aR + m)) return tc;
+  if (!REACH.has(zR * 1000 + aR + m)) return tc;           // the chart's reachable set stays closed
   const zO = TZC - zD, d = 0.6 * (CBRT[aD] + CBRT[aO] + 2 * CBRT[a]), u = a / aR;
   const dV = 1.44 * (zO * z / d + z * zR / (d * (1 + u)) + zO * zR / (d * (2 + u)) - zO * zD / (2 * d));
   tc.w = Math.exp(-(S + dV) / T); tc.m = m; return tc;
@@ -4402,8 +4401,9 @@ function treeDraw() {
     if (q.ex) { g.fillStyle = 'rgba(255,215,110,.22)'; g.beginPath(); g.arc(x, y, rN * 2.1, 0, TAU); g.fill(); }
     g.fillStyle = TREE_COL[q.fu];
     g.beginPath(); g.arc(x, y, hi ? rN * 1.35 : rN, 0, TAU); g.fill();
+    if (q.tp) { g.fillStyle = '#eaf2ff'; g.beginPath(); g.arc(x, y - rN * 1.35 - 5.5, 1.5, 0, TAU); g.fill(); }   // ternary: a third body, above
     if (nd.j === TREE.hover) { g.strokeStyle = '#fff'; g.lineWidth = 1.2; g.beginPath(); g.arc(x, y, rN * 1.35 + 2.5, 0, TAU); g.stroke(); }
-    if (labels) { g.fillStyle = 'rgba(220,230,255,.55)'; g.fillText(`${isoTxt(q.h % 1000, (q.h / 1000) | 0)} ${isoTxt(q.l % 1000, (q.l / 1000) | 0)}`, x, y + rN + 10); }
+    if (labels) { g.fillStyle = 'rgba(220,230,255,.55)'; g.fillText(`${isoTxt(q.h % 1000, (q.h / 1000) | 0)} ${isoTxt(q.l % 1000, (q.l / 1000) | 0)}${q.tp ? ` ${isoTxt(q.tp % 1000, (q.tp / 1000) | 0)}` : ''}`, x, y + rN + 10); }
   }
   TREE.pos = pos;
 }
@@ -4423,8 +4423,8 @@ function treeTip(px, py) {
     const nk = TREE.kids[best].length, f = q, esc = Math.max(0, q.out - nk - f.c - f.B - f.C - f.x);
     const fate = [[nk, 'fission'], [f.c, isoHTML(238, 92)], [f.B, isoHTML(10, 5)], [f.C, 'Cd'], [f.x, 'poison'], [esc, 'escaped']]
       .filter(([v]) => v > 0).map(([v, k]) => `${k} ${v}`).join(' · ');
-    html = `<b>g${q.g}</b> <span class="dim">${q.t.toFixed(1)} s${q.d ? ' · by a delayed n' : ''}${q.ex ? ' · EXCURSION' : ''}</span><br>` +
-           `${q.fu === 'P' ? isoHTML(239, 94) : isoHTML(235, 92)} → ${isoHTML(q.h % 1000, (q.h / 1000) | 0)} + ${isoHTML(q.l % 1000, (q.l / 1000) | 0)}${q.nu ? ` + ${q.nu}n` : ''}<br>` +
+    html = `<b>g${q.g}</b> <span class="dim">${q.t.toFixed(1)} s${q.d ? ' · by a delayed n' : ''}${q.ex ? ' · EXCURSION' : ''}${q.tp ? ' · TERNARY' : ''}</span><br>` +
+           `${q.fu === 'P' ? isoHTML(239, 94) : isoHTML(235, 92)} → ${isoHTML(q.h % 1000, (q.h / 1000) | 0)} + ${isoHTML(q.l % 1000, (q.l / 1000) | 0)}${q.tp ? ` + ${isoHTML(q.tp % 1000, (q.tp / 1000) | 0)}` : ''}${q.nu ? ` + ${q.nu}n` : ''}<br>` +
            `<span class="dim">${q.out} n → ${fate || '—'}</span>`;
   }
   tip.innerHTML = html; tip.classList.add('show');
