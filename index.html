@@ -1503,10 +1503,10 @@ function spawnZone() {
   const c = zn.atoms[0];
   if (kind === 'B10') {
     floatTag(`<i>ABSORBER</i>${isoHTML(10, 5)}`, 'src', zn.x, zn.y, zn.z);
-    log(`${isoHTML(10, 5)} absorber cloud: σ ∝ 1/v, slow neutrons are swallowed, fast ones get through`, true, 3.5);
+    log(`${isoHTML(10, 5)} ABSORBER\u2003slow n absorbed`, true, 3.5);              // σ ∝ 1/v (short: fits a phone held upright)
   } else {
     floatTag(`<i>ABSORBER</i>${isoHTML(113, 48)}`, 'src', zn.x, zn.y, zn.z);
-    log(`${isoHTML(113, 48)} plate: a wall below 0.5 eV (cadmium cut-off), glass to fast neutrons`, true, 3.5);
+    log(`${isoHTML(113, 48)} ABSORBER\u2003stops n < 0.5 eV`, true, 3.5);          // the cadmium cut-off; fast neutrons pass
   }
   void c;
 }
