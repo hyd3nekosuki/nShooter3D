@@ -4435,7 +4435,8 @@ function treeDraw() {
   }
   // nodes
   const pos = [];
-  const labels = rows <= 1 || (rowH >= 15 && colW >= 50);
+  const labels = rows <= 1 || (rowH >= 26 && colW >= 50);   // a label needs its row clear of the next
+  const hn = TREE.hover >= 0 ? L.nodes.find((nd) => nd.j === TREE.hover) : null, hov = hn && { x: X(hn), y: Y(hn) };   // its ring takes the label above
   g.textAlign = 'center'; g.font = '9px system-ui, sans-serif';
   for (const nd of L.nodes) {
     const q = LIN[nd.j], x = X(nd), y = Y(nd), hi = anc.has(nd.j);
@@ -4451,9 +4452,9 @@ function treeDraw() {
     if (q.ex) { g.fillStyle = 'rgba(255,215,110,.22)'; g.beginPath(); g.arc(x, y, rN * 2.1, 0, TAU); g.fill(); }
     g.fillStyle = TREE_COL[q.fu];
     g.beginPath(); g.arc(x, y, hi ? rN * 1.35 : rN, 0, TAU); g.fill();
-    if (q.tp) { g.fillStyle = '#eaf2ff'; g.beginPath(); g.arc(x, y - rN * 1.35 - 6.5, 1.5, 0, TAU); g.fill(); }   // ternary: a third body, above
+    if (q.tp) { g.fillStyle = '#f4f8ff'; g.beginPath(); g.arc(x, y, Math.min(1.6, rN * 0.34), 0, TAU); g.fill(); }   // ternary: a third body, at the heart
     if (nd.j === TREE.hover) { g.strokeStyle = '#fff'; g.lineWidth = 1.2; g.beginPath(); g.arc(x, y, rN * 1.35 + 2.5, 0, TAU); g.stroke(); }
-    if (labels) { g.fillStyle = 'rgba(220,230,255,.55)'; g.fillText(`${isoTxt(q.h % 1000, (q.h / 1000) | 0)} ${isoTxt(q.l % 1000, (q.l / 1000) | 0)}${q.tp ? ` ${isoTxt(q.tp % 1000, (q.tp / 1000) | 0)}` : ''}`, x, y + rN * 1.35 + 13); }   // clear of the hover ring
+    if (labels && !(hov && hov.x === x && hov.y > y && hov.y - y < 32)) { g.fillStyle = 'rgba(220,230,255,.55)'; g.fillText(`${isoTxt(q.h % 1000, (q.h / 1000) | 0)} ${isoTxt(q.l % 1000, (q.l / 1000) | 0)}${q.tp ? ` ${isoTxt(q.tp % 1000, (q.tp / 1000) | 0)}` : ''}`, x, y + rN * 1.35 + 13); }   // clear of the hover ring
   }
   TREE.pos = pos;
 }
