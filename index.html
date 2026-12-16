@@ -2756,11 +2756,21 @@ function buildChart(now) {
     for (let i = 0; i + 1 < M.length; i++) seg(M[i], M[i + 1], 0.034, 1.4);
     for (const b of selModel.side) { seg(b.from, b.path[0], 0.018, 0.8); for (let i = 0; i + 1 < b.path.length; i++) seg(b.path[i], b.path[i + 1], 0.018, 0.8); }
     for (const k of M) { const c = CHART_BY_KEY.get(k); if (c) ball(c.x, 0.2, c.z, 0.07, COL.gamma, 0.9, 1, 1.6); }
-    if (M.length > 1) {
+    const W = decayWalk();
+    if (W) {                                       // the light the tree's rails show too, on its chosen way
+      const fade = 1 - W.rest;
+      for (let j = 0; j <= W.i; j++) {
+        const a = CHART_BY_KEY.get(W.path[j].k), b = CHART_BY_KEY.get(W.path[j + 1].k), e = j < W.i ? 1 : W.f;
+        streak(a.x, 0.2, a.z, lerp(a.x, b.x, e), 0.2, lerp(a.z, b.z, e), 0.05, COL.gamma, fade, 2.4);
+      }
+      const a = CHART_BY_KEY.get(W.path[W.i].k), b = CHART_BY_KEY.get(W.path[W.i + 1].k);
+      ball(lerp(a.x, b.x, W.f), 0.2, lerp(a.z, b.z, W.f), 0.1 + 0.06 * W.rest, COL.gamma, fade, 1, 3.5);
+    } else if (M.length > 1) {
       const L = M.length - 1, u = (now * 1.2) % L, i = Math.floor(u), f = u - i;
       const a = CHART_BY_KEY.get(M[i]), b = CHART_BY_KEY.get(M[i + 1]);
       ball(lerp(a.x, b.x, f), 0.2, lerp(a.z, b.z, f), 0.09, COL.gamma, 1, 1, 3.5);
     }
+    if (!$('decay').classList.contains('off')) decayRender();      // keep the tree's light in step
   }
   // the looked-up nuclide: a ring, and (with nothing selected) its most likely decay path toward stability
   const hc = CHART_BY_KEY.get(hoverKey);
@@ -3037,6 +3047,25 @@ function decayRender() {
     const f = main ? 0.5 : 0.62, xm = lerp(X(a), X(b), f), ym = main ? Math.min(Y(a), Y(b)) - 6 : lerp(Y(a), Y(b), 0.85) - 5;
     txt(modeLabel(m.mode) + p, xm, ym, `${main ? 10 : 9}px ${FONT}`, modeCss(m.mode));
   }
+  // the walking light: rails already travelled glow gold, a pulse rides the current one
+  const WK = decayWalk();
+  let pulse = null;
+  if (WK) {
+    const bez = (a, b, t) => {
+      const xa = X(a), ya = Y(a), xb = X(b), yb = Y(b), h = (xb - xa) * 0.5, s = 1 - t;
+      return [s * s * s * xa + 3 * s * s * t * (xa + h) + 3 * s * t * t * (xb - h) + t * t * t * xb, s * s * s * ya + 3 * s * s * t * ya + 3 * s * t * t * yb + t * t * t * yb];
+    };
+    const fade = 1 - WK.rest;
+    g.strokeStyle = '#ffd56b'; g.lineWidth = 2; g.lineCap = 'round';
+    for (let j = 0; j <= WK.i; j++) {
+      const a = WK.path[j], b = WK.path[j + 1], end = j < WK.i ? 1 : WK.f;
+      g.globalAlpha = 0.75 * fade; g.beginPath();
+      for (let q = 0; q <= 16; q++) { const [x, y] = bez(a, b, end * q / 16); q ? g.lineTo(x, y) : g.moveTo(x, y); }
+      g.stroke();
+    }
+    g.globalAlpha = 1; g.lineCap = 'butt';
+    pulse = [...bez(WK.path[WK.i], WK.path[WK.i + 1], WK.f), fade];
+  }
   // beads
   decayHit = [];
   for (const nd of L.nodes) {
@@ -3059,6 +3088,32 @@ function decayRender() {
     if (ctr) txt(!found ? '?' : c.stable ? 'stable' : fmtHL(e.hl) || '?', x, y + 32, `9px ${FONT}`, 'rgba(200,215,245,.6)');
     decayHit.push([x, y, nd]);
   }
+  if (pulse) {
+    const [x, y, a] = pulse, gr = g.createRadialGradient(x, y, 0, x, y, 12);
+    gr.addColorStop(0, `rgba(255,248,220,${a})`); gr.addColorStop(0.3, `rgba(255,213,107,${0.7 * a})`); gr.addColorStop(1, 'rgba(255,213,107,0)');
+    g.fillStyle = gr; g.beginPath(); g.arc(x, y, 12, 0, TAU); g.fill();
+  }
+}
+// one decay at a time, a light walks from the chosen nuclide down the tree: at each branch it picks a
+// daughter by the branching ratios, so the chart and the tree's rails show the same journey
+const WALK = { path: null, t0: 0, lay: null }, WALK_RATE = 1.2, WALK_REST = 0.9;
+function decayWalk() {
+  const L = decayLay;
+  if (!L || L.center.k !== selKey || !L.center.kids.length) return null;
+  const t = performance.now() / 1000;
+  if (WALK.lay !== L || (t - WALK.t0) * WALK_RATE > WALK.path.length - 1 + WALK_REST) {
+    const path = [L.center];
+    for (let nd = L.center; nd.kids.length;) {
+      const w = nd.kids.map((q) => { const r = Number(q.m.ratio); return q.m.ratio !== '' && Number.isFinite(r) && r > 0 ? r : 100 / nd.kids.length; });
+      let u = rnd() * w.reduce((a, b) => a + b, 0), i = 0;
+      while (i < w.length - 1 && (u -= w[i]) > 0) i++;
+      nd = nd.kids[i]; path.push(nd);
+    }
+    WALK.path = path; WALK.t0 = t + (WALK.lay === L ? 0 : 0.2); WALK.lay = L;
+  }
+  const n = WALK.path.length - 1, u = Math.max(0, (t - WALK.t0) * WALK_RATE);
+  const i = Math.min(Math.floor(u), n - 1), f = u >= n ? 1 : u - i;
+  return { path: WALK.path, i, f, rest: u >= n ? Math.min(1, (u - n) / WALK_REST) : 0 };
 }
 // move the tree's centre to a node of it: the way back is remembered, the tree glides into place
 function decayFocus(nd, dragX = 0) {
