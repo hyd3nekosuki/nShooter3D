@@ -3679,16 +3679,28 @@ const miniCv = document.getElementById('miniChart'), miniCx = miniCv.getContext(
 const inFlight = new Set(), cellFlash = new Map();
 let newQ = [], newT = 0;
 function miniXY(key) { const Z = Math.floor(key / 1000), N = key % 1000 - Z; return [MINI.pad + (N - MINI.N0) * MINI.s, MINI.H - MINI.pad - (Z - MINI.Z0) * MINI.s]; }
+// cell corners once; a redraw is four fills (one per shade), at most once a frame
+const MINI_XY = new Float32Array(CHART.length * 2), miniCls = new Uint8Array(CHART.length);
+CHART.forEach((c, i) => { MINI_XY[i * 2] = MINI.pad + (c.N - MINI.N0) * MINI.s; MINI_XY[i * 2 + 1] = MINI.H - MINI.pad - (c.Z - MINI.Z0) * MINI.s; });
+const MINI_INK = ['rgba(130,150,210,.08)', 'rgba(130,150,210,.22)', 'rgba(150,205,255,.8)', '#ffd56b'];
+let miniDirty = false, miniCount = -1;
 function drawMini() {
+  miniDirty = false;
   const dpr = Math.min(2, devicePixelRatio || 1);
   if (miniCv.width !== MINI.W * dpr) { miniCv.width = MINI.W * dpr; miniCv.height = MINI.H * dpr; }
   const g = miniCx;
   g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, MINI.W, MINI.H);
   const now = performance.now() / 1000;
-  for (const c of CHART) {
-    const [x, y] = miniXY(c.key), lit = discovered.has(c.key) && !inFlight.has(c.key);
-    g.fillStyle = !lit ? (c.reach ? 'rgba(130,150,210,.22)' : 'rgba(130,150,210,.08)') : runNew.has(c.key) ? '#ffd56b' : 'rgba(150,205,255,.8)';
-    g.fillRect(x, y, 1.2, 1.2);
+  let n = discovered.size;
+  for (const k of inFlight) if (discovered.has(k)) n--;
+  for (let i = 0; i < CHART.length; i++) {
+    const c = CHART[i];
+    miniCls[i] = !discovered.has(c.key) || inFlight.has(c.key) ? (c.reach ? 1 : 0) : runNew.has(c.key) ? 3 : 2;
+  }
+  for (let s = 0; s < 4; s++) {
+    g.fillStyle = MINI_INK[s]; g.beginPath();
+    for (let i = 0; i < CHART.length; i++) if (miniCls[i] === s) g.rect(MINI_XY[i * 2], MINI_XY[i * 2 + 1], 1.2, 1.2);
+    g.fill();
   }
   for (const [k, t0] of cellFlash) {           // the square that just filled rings once
     const u = (now - t0) / 0.5;
@@ -3697,7 +3709,7 @@ function drawMini() {
     g.strokeStyle = `rgba(255,220,130,${1 - u})`; g.lineWidth = 1;
     g.beginPath(); g.arc(x + 0.6, y + 0.6, 1.5 + 5 * u, 0, TAU); g.stroke();
   }
-  $('vFoundMini').textContent = [...discovered.keys()].filter((k) => !inFlight.has(k)).length;
+  if (n !== miniCount) $('vFoundMini').textContent = miniCount = n;
 }
 function announceNew(k, px, py, pz) {
   inFlight.add(k);
@@ -3705,10 +3717,10 @@ function announceNew(k, px, py, pz) {
   newQ.push({ k, p: px === undefined ? null : [px, py, pz] });
 }
 function newFx(rdt) {
-  if (cellFlash.size) drawMini();
+  if (cellFlash.size || miniDirty) drawMini();
   newT -= rdt;
   // a flood of finds (the first runs): only the latest few get the full show, the rest just light up
-  while (newQ.length > 8) { const q = newQ.shift(); inFlight.delete(q.k); cellFlash.set(q.k, performance.now() / 1000); drawMini(); }
+  while (newQ.length > 8) { const q = newQ.shift(); inFlight.delete(q.k); cellFlash.set(q.k, performance.now() / 1000); miniDirty = true; }
   if (newT > 0 || !newQ.length) return;
   const q = newQ.shift();
   newT = newQ.length > 3 ? 0.1 : 0.22;
@@ -3731,7 +3743,7 @@ function newFx(rdt) {
   el.style.transform = `translate(${to[0]}px, ${to[1]}px) scale(.6)`;
   const land = () => {
     if (!el.isConnected) return;
-    el.remove(); inFlight.delete(q.k); cellFlash.set(q.k, performance.now() / 1000); drawMini(); SND.chime(Math.floor(q.k / 1000));
+    el.remove(); inFlight.delete(q.k); cellFlash.set(q.k, performance.now() / 1000); miniDirty = true; SND.chime(Math.floor(q.k / 1000));
     const b = $('vFoundMini'); b.classList.add('pop'); requestAnimationFrame(() => requestAnimationFrame(() => b.classList.remove('pop')));
   };
   el.addEventListener('transitionend', land, { once: true });
