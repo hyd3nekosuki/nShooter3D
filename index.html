@@ -2078,7 +2078,7 @@ function lcpFrag(ev, Z, A, x, y, z, d, v) {
     z: Z, a: A, x, y, zz: z, vx: d[0] * v, vy: d[1] * v, vz: d[2] * v + ev.vz, R, n, off0: ideal.slice(), ideal, isP,
     gone: new Uint8Array(n), fl: new Float32Array(n), dir: fax.slice(),
     spinAx: randDir(), spinW: rand(6, 10), spinA: 0, rot: axisAngle([0, 1, 0], 0), off: ideal.slice(), age: 0, heat: 0.6,
-    prompt: [], gammas: [], gen: ev.gen, fid: ev.fid, timer: 0, mode: null, done: false, poison: false, fade: 1, observe: ev.observe,
+    prompt: [], gammas: [], gE: [], gen: ev.gen, fid: ev.fid, timer: 0, mode: null, done: false, poison: false, fade: 1, observe: ev.observe,
     us, fax, flip, prevIdeal: null, shT: 1,
   };
   armDecay(f, 0.5);
@@ -2141,7 +2141,7 @@ function scission(ev) {
       spinAx: randDir(), spinW: rand(6, 10), spinA: 0, rot: axisAngle([0, 1, 0], 0), off: off0.slice(), age: 0, heat: 1,
       // fragment spin is generated after scission, independently for each fragment (Wilson et al., Nature 2021)
       prompt: Array.from({ length: nPrompt }, () => rand(0.015, 0.14)),
-      gammas: Array.from({ length: 2 + (rnd() < 0.5 ? 1 : 0) }, () => rand(0.12, 0.42)),
+      ...promptGammas(nPrompt),
       gen: ev.gen, fid: ev.fid, timer: 0, mode: null, done: false, poison: false, fade: 1, observe: ev.observe,
       us, fax, flip, prevIdeal: null, shT: 1,
     };
@@ -2155,6 +2155,13 @@ function scission(ev) {
   }
 }
 
+// a fragment's prompt gamma cascade, after its neutrons: energy E = 0.75 ν + 2 MeV (Nifenecker 1972, per fragment),
+// shared out over ~E / 0.85 MeV quanta, as the capture cascade shares S_n. Two fragments: ~6 MeV in ~7 gammas.
+function promptGammas(nu) {
+  const E = (0.75 * nu + 2) * 1000, k = Math.max(2, Math.round(E / 850 + rnd() - 0.5));
+  const w = Array.from({ length: k }, () => rand(0.3, 1)), ws = w.reduce((a, c) => a + c, 0);
+  return { gammas: w.map((_, i) => 0.12 + i * 0.07 + rand(0, 0.04)), gE: w.map((v) => E * v / ws) };
+}
 // =====================================================================
 //  fragments: prompt neutrons / gammas, then the real beta-decay chain
 // =====================================================================
@@ -2519,11 +2526,10 @@ function update(rdt) {
       const d = norm3([...randDir()].map((v, q) => v + f.dir[q] * 0.85));
       addNeutron(_p[0], _p[1], _p[2], d[0], d[1], d[2], V_FAST * rand(0.75, 1.0), f.gen + 1, { par: f.fid ?? -1 });
     }
-    for (let i = f.gammas.length - 1; i >= 0; i--) {
-      if (f.age < f.gammas[i]) continue;
-      f.gammas.splice(i, 1);
-      emitGamma(f.x, f.y, f.zz, 1.1, rand(150, 1500));
-      f.spinW *= 0.55;                 // the gamma cascade carries the angular momentum away
+    while (f.gammas.length && f.age >= f.gammas[0]) {   // the cascade, in order
+      f.gammas.shift();
+      emitGamma(f.x, f.y, f.zz, 1.1, f.gE.shift());
+      f.spinW *= 0.7;                  // the gamma cascade carries the angular momentum away
     }
     if (f.mode) { f.timer -= dt; if (f.timer <= 0) decayStep(f); }
     if (f.done) f.fade -= dt * 0.35;
