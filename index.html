@@ -2764,12 +2764,13 @@ const PH = { kE: 0.9, aE: 0.75, kH: 0.5, aH: 0.6, kArrow: 0.8, aArrow: 0.22, aAx
 const _a = [0, 0, 0], _b = [0, 0, 0], _d = [0, 0, 0], _e2 = [0, 0, 0];
 const PH_L = 2.8;                                       // packet length
 function phEnv(s) { const u = Math.abs(s / PH_L - 0.5) * 2; return u < 0.55 ? 1 : 0.5 + 0.5 * Math.cos(Math.PI * Math.min(1, (u - 0.55) / 0.45)); }
-function photonWave(p, d, ax, N, lam, A, col, a, k) {   // one field: the sine curve along the packet as short streaks
+function photonWave(p, d, ax, N, lam, A, col, a, k, Lv) {   // one field: the sine curve along the packet as short streaks
   for (let i = 0; i <= N; i++) {
-    const s = i / N * PH_L, amp = A * phEnv(s) * Math.sin(TAU * s / lam);
+    const s = Math.min(i / N * PH_L, Lv), amp = A * phEnv(s) * Math.sin(TAU * s / lam);
     _b[0] = p.x - d[0] * s + ax[0] * amp; _b[1] = p.y - d[1] * s + ax[1] * amp; _b[2] = p.z - d[2] * s + ax[2] * amp;
     if (i) streak(_a[0], _a[1], _a[2], _b[0], _b[1], _b[2], 0.009, col, a, k);
     _a[0] = _b[0]; _a[1] = _b[1]; _a[2] = _b[2];
+    if (s >= Lv) break;                                  // nothing behind the point it left from
   }
 }
 function drawPhoton(p, fade) {
@@ -2777,13 +2778,14 @@ function drawPhoton(p, fade) {
   d[0] = p.vx / sp; d[1] = p.vy / sp; d[2] = p.vz / sp;
   e2[0] = d[1] * e1[2] - d[2] * e1[1]; e2[1] = d[2] * e1[0] - d[0] * e1[2]; e2[2] = d[0] * e1[1] - d[1] * e1[0];
   const lam = clamp(0.38 * Math.pow(1000 / (p.E || 600), 0.3), 0.16, 1.0);
-  const Lp = PH_L, A = p.xray ? 0.2 : 0.17, kb = p.b || 1;
+  const Lp = Math.min(PH_L, p.age * sp), A = p.xray ? 0.2 : 0.17, kb = p.b || 1;   // emerging: only what has left the nucleus
+  if (Lp <= 0) return;
   const cE = p.xray ? COL.xray : COL.gamma, env = phEnv;
   // the axis
   streak(p.x, p.y, p.z, p.x - d[0] * Lp, p.y - d[1] * Lp, p.z - d[2] * Lp, 0.006, cE, fade * PH.aAxis, 0.8);
-  const q = qual(), N = Math.min(140, Math.ceil(Lp / (lam / q.wave)));
-  photonWave(p, d, e1, N, lam, A, cE, fade * PH.aE, PH.kE * kb);
-  photonWave(p, d, e2, N, lam, A, COL.hfield, fade * PH.aH, PH.kH * kb);
+  const q = qual(), N = Math.min(140, Math.ceil(PH_L / (lam / q.wave)));
+  photonWave(p, d, e1, N, lam, A, cE, fade * PH.aE, PH.kE * kb, Lp);
+  photonWave(p, d, e2, N, lam, A, COL.hfield, fade * PH.aH, PH.kH * kb, Lp);
   // field arrows: thin stems from the axis to the E curve, every eighth of a wavelength
   const M = q.arrows ? Math.min(48, Math.floor(Lp / (lam / q.arrows))) : 0;
   for (let i = 1; i < M; i++) {
