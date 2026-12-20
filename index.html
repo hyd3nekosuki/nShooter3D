@@ -1350,10 +1350,8 @@ function capture(n, b) {
   n.fl[j] = 1;
   n.type = 'U239'; n.A = 239; n.R = NUC_R * Math.cbrt(239 / 236); n.timer = stepWait(1407); discover(92, 239, n.x, n.y, n.z); reshape(n);
   n.exc = 1;                                                  // 239U*: hot, then cools gamma by gamma
-  const k = 3 + (rnd() < 0.5 ? 1 : 0);
-  n.capG = Array.from({ length: k }, (_, i) => 0.04 + i * 0.07 + rand(0, 0.04));
-  const w = n.capG.map(() => rand(0.3, 1)), ws = w.reduce((a, c) => a + c, 0);
-  n.capE = w.map((v) => SN_U239 * 1000 * v / ws);
+  n.capE = gammaCascade(SN_U239, 239, 0, 0);                 // s-wave capture: J = 1/2, all of S_n statistical
+  n.capG = n.capE.map((_, i) => 0.04 + i * 0.07 + rand(0, 0.04));
   eAdd(SN_U239);
   flash(n.x, n.y, n.z, 0.2, COL.U238.halo, 1.2, 0.15);
   if (b.observe) {
@@ -1818,10 +1816,9 @@ function cdCapture(a, b) {
   const j = addNucleon(a, bx / bl * 0.86, by / bl * 0.86, bz / bl * 0.86);
   a.fl[j] = 1;
   a.type = 'CD114'; a.A = 114; a.R = NUC_R * Math.cbrt(114 / 236); a.sh = shapeOf(48, 114); deformPts(a.us, a.isP.length, a.sh, a.u);
-  const sn = (sepN(48, 114) ?? 9.043) * 1000, k = 3 + (rnd() < 0.5 ? 1 : 0);
-  a.capG = Array.from({ length: k }, (_, i) => 0.03 + i * 0.06 + rand(0, 0.03));
-  const w = a.capG.map(() => rand(0.3, 1)), ws = w.reduce((s, c) => s + c, 0);
-  a.capE = w.map((v) => sn * v / ws); a.exc = 1;
+  const sn = (sepN(48, 114) ?? 9.043) * 1000;
+  a.capE = gammaCascade(sn / 1000, 114, 0, 0); a.exc = 1;
+  a.capG = a.capE.map((_, i) => 0.03 + i * 0.06 + rand(0, 0.03));
   eAdd(sn / 1000);
   discover(48, 113, a.x, a.y, a.z); discover(48, 114, a.x, a.y, a.z);
   flash(a.x, a.y, a.z, 0.35, COL.CD.halo, 2.2, 0.2);
@@ -2078,7 +2075,7 @@ function lcpFrag(ev, Z, A, x, y, z, d, v) {
     z: Z, a: A, x, y, zz: z, vx: d[0] * v, vy: d[1] * v, vz: d[2] * v + ev.vz, R, n, off0: ideal.slice(), ideal, isP,
     gone: new Uint8Array(n), fl: new Float32Array(n), dir: fax.slice(),
     spinAx: randDir(), spinW: rand(6, 10), spinA: 0, rot: axisAngle([0, 1, 0], 0), off: ideal.slice(), age: 0, heat: 0.6,
-    prompt: [], gammas: [], gen: ev.gen, fid: ev.fid, timer: 0, mode: null, done: false, poison: false, fade: 1, observe: ev.observe,
+    prompt: [], gammas: [], gE: [], gen: ev.gen, fid: ev.fid, timer: 0, mode: null, done: false, poison: false, fade: 1, observe: ev.observe,
     us, fax, flip, prevIdeal: null, shT: 1,
   };
   armDecay(f, 0.5);
@@ -2141,7 +2138,7 @@ function scission(ev) {
       spinAx: randDir(), spinW: rand(6, 10), spinA: 0, rot: axisAngle([0, 1, 0], 0), off: off0.slice(), age: 0, heat: 1,
       // fragment spin is generated after scission, independently for each fragment (Wilson et al., Nature 2021)
       prompt: Array.from({ length: nPrompt }, () => rand(0.015, 0.14)),
-      gammas: Array.from({ length: 2 + (rnd() < 0.5 ? 1 : 0) }, () => rand(0.12, 0.42)),
+      ...promptGammas(nPrompt, nuc.Z, nuc.A, fsh.b[0]),
       gen: ev.gen, fid: ev.fid, timer: 0, mode: null, done: false, poison: false, fade: 1, observe: ev.observe,
       us, fax, flip, prevIdeal: null, shT: 1,
     };
@@ -2155,6 +2152,43 @@ function scission(ev) {
   }
 }
 
+// ---- gamma de-excitation, step by step ----------------------------------------------------------------
+// A nucleus left with E (MeV) above its yrast line and spin J sheds it as gammas, in order: first statistical E1
+// quanta, each drawn from Eγ³ × the level density it leaves behind ≈ Γ(4, T), T = √(E/a), a = A/8 MeV⁻¹; then
+// the rotational band to the ground state, J → J − 2 stretched E2s of (4J − 2)·ħ²/2I. Out: keV, emission order.
+function gammaCascade(E, A, J, rot) {
+  const out = [], a = A / 8;
+  for (let i = 0; i < 8 && E > 0.12; i++) {
+    const g = -Math.sqrt(E / a) * Math.log((1 - rnd()) * (1 - rnd()) * (1 - rnd()) * (1 - rnd()));
+    if (g >= E - 0.12) { out.push(E * 1000); E = 0; break; }        // what is left goes in one
+    out.push(g * 1000); E -= g;
+  }
+  if (E > 0 && out.length) out[out.length - 1] += E * 1000;          // energy kept to the keV
+  for (let j = J; j >= 2; j -= 2) out.push(rot * (4 * j - 2) * 1000);
+  return out;
+}
+// a fission fragment after its prompt neutrons (Z, A: what is left; nu: how many it shed):
+// - excitation: the last neutron left from a nucleus y above its threshold (y uniform over one S_n window) and took
+//   ε of it, Weisskopf ε·e^{−ε/T}; what stays is y − ε, below S_n of what is left, so no neutron can follow.
+//   With none shed, the fragment was born below S_n: uniform under it.
+// - spin: fragments are born spinning, 4–7 ħ on average (Wilson et al., Nature 2021): J from (2J+1)·e^{−J²/2σ²}, σ 4.2 (mean ≈ 5 ħ).
+// - the band: ħ²/2I from E(2⁺) = 1225 A^{−7/3}/β² MeV (Grodzins, β from the fragment's own shape), but no stiffer
+//   than half a rigid rotor at high spin (72 A^{−5/3} MeV).
+// Per fission: ~6–7 MeV in ~8 gammas, as measured (Verbinski 1973; Oberstedt 2013).
+function promptGammas(nu, Z, A, beta) {
+  const sn = sepN(Z, A) ?? 5.5, a = A / 8;
+  let E = rnd() * sn;
+  if (nu > 0) {
+    const T = Math.sqrt((E + sn) / a);
+    let e = E + 1;
+    for (let i = 0; i < 6 && e > E; i++) e = -T * Math.log((1 - rnd()) * (1 - rnd()));   // Γ(2, T), kept below y
+    E = e > E ? E * rnd() : E - e;
+  }
+  const J = Math.min(16, Math.round(4.2 * Math.sqrt(-2 * Math.log(1 - rnd())))), b2 = Math.max(Math.abs(beta), 0.02);
+  const rot = Math.min(1.225 / (A ** (7 / 3) * b2 * b2) * 1000 / 6, 72 / A ** (5 / 3));
+  const gE = gammaCascade(E, A, J, rot);
+  return { gammas: gE.map((_, i) => 0.12 + i * 0.05 + rand(0, 0.03)), gE };
+}
 // =====================================================================
 //  fragments: prompt neutrons / gammas, then the real beta-decay chain
 // =====================================================================
@@ -2519,11 +2553,10 @@ function update(rdt) {
       const d = norm3([...randDir()].map((v, q) => v + f.dir[q] * 0.85));
       addNeutron(_p[0], _p[1], _p[2], d[0], d[1], d[2], V_FAST * rand(0.75, 1.0), f.gen + 1, { par: f.fid ?? -1 });
     }
-    for (let i = f.gammas.length - 1; i >= 0; i--) {
-      if (f.age < f.gammas[i]) continue;
-      f.gammas.splice(i, 1);
-      emitGamma(f.x, f.y, f.zz, 1.1, rand(150, 1500));
-      f.spinW *= 0.55;                 // the gamma cascade carries the angular momentum away
+    while (f.gammas.length && f.age >= f.gammas[0]) {   // the cascade, in order
+      f.gammas.shift();
+      emitGamma(f.x, f.y, f.zz, 1.1, f.gE.shift());
+      f.spinW *= 0.7;                  // the gamma cascade carries the angular momentum away
     }
     if (f.mode) { f.timer -= dt; if (f.timer <= 0) decayStep(f); }
     if (f.done) f.fade -= dt * 0.35;
@@ -2758,12 +2791,13 @@ const PH = { kE: 0.9, aE: 0.75, kH: 0.5, aH: 0.6, kArrow: 0.8, aArrow: 0.22, aAx
 const _a = [0, 0, 0], _b = [0, 0, 0], _d = [0, 0, 0], _e2 = [0, 0, 0];
 const PH_L = 2.8;                                       // packet length
 function phEnv(s) { const u = Math.abs(s / PH_L - 0.5) * 2; return u < 0.55 ? 1 : 0.5 + 0.5 * Math.cos(Math.PI * Math.min(1, (u - 0.55) / 0.45)); }
-function photonWave(p, d, ax, N, lam, A, col, a, k) {   // one field: the sine curve along the packet as short streaks
+function photonWave(p, d, ax, N, lam, A, col, a, k, Lv) {   // one field: the sine curve along the packet as short streaks
   for (let i = 0; i <= N; i++) {
-    const s = i / N * PH_L, amp = A * phEnv(s) * Math.sin(TAU * s / lam);
+    const s = Math.min(i / N * PH_L, Lv), amp = A * phEnv(s) * Math.sin(TAU * s / lam);
     _b[0] = p.x - d[0] * s + ax[0] * amp; _b[1] = p.y - d[1] * s + ax[1] * amp; _b[2] = p.z - d[2] * s + ax[2] * amp;
     if (i) streak(_a[0], _a[1], _a[2], _b[0], _b[1], _b[2], 0.009, col, a, k);
     _a[0] = _b[0]; _a[1] = _b[1]; _a[2] = _b[2];
+    if (s >= Lv) break;                                  // nothing behind the point it left from
   }
 }
 function drawPhoton(p, fade) {
@@ -2771,13 +2805,14 @@ function drawPhoton(p, fade) {
   d[0] = p.vx / sp; d[1] = p.vy / sp; d[2] = p.vz / sp;
   e2[0] = d[1] * e1[2] - d[2] * e1[1]; e2[1] = d[2] * e1[0] - d[0] * e1[2]; e2[2] = d[0] * e1[1] - d[1] * e1[0];
   const lam = clamp(0.38 * Math.pow(1000 / (p.E || 600), 0.3), 0.16, 1.0);
-  const Lp = PH_L, A = p.xray ? 0.2 : 0.17, kb = p.b || 1;
+  const Lp = Math.min(PH_L, p.age * sp), A = p.xray ? 0.2 : 0.17, kb = p.b || 1;   // emerging: only what has left the nucleus
+  if (Lp <= 0) return;
   const cE = p.xray ? COL.xray : COL.gamma, env = phEnv;
   // the axis
   streak(p.x, p.y, p.z, p.x - d[0] * Lp, p.y - d[1] * Lp, p.z - d[2] * Lp, 0.006, cE, fade * PH.aAxis, 0.8);
-  const q = qual(), N = Math.min(140, Math.ceil(Lp / (lam / q.wave)));
-  photonWave(p, d, e1, N, lam, A, cE, fade * PH.aE, PH.kE * kb);
-  photonWave(p, d, e2, N, lam, A, COL.hfield, fade * PH.aH, PH.kH * kb);
+  const q = qual(), N = Math.min(140, Math.ceil(PH_L / (lam / q.wave)));
+  photonWave(p, d, e1, N, lam, A, cE, fade * PH.aE, PH.kE * kb, Lp);
+  photonWave(p, d, e2, N, lam, A, COL.hfield, fade * PH.aH, PH.kH * kb, Lp);
   // field arrows: thin stems from the axis to the E curve, every eighth of a wavelength
   const M = q.arrows ? Math.min(48, Math.floor(Lp / (lam / q.arrows))) : 0;
   for (let i = 1; i < M; i++) {
