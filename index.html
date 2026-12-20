@@ -186,6 +186,9 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   #hudChain .val { font-size: 20px; }
   #vChain { display: inline-block; transition: transform .35s, color .35s; }
   #vChain.up { transform: scale(1.35); color: #bfe6ff; transition: none; }
+  #vTime { display: inline-block; transition: transform .45s, color .45s, opacity .3s; }
+  #vTime.hold { opacity: .4; }                           /* the observe beam: the clock waits while it is told */
+  #vTime.up { transform: scale(1.4); color: #9fe8b0; transition: none; }
   #hudChain small { font-size: 11px; opacity: .45; margin-left: .6em; }
   #hudChain .kv { margin-top: 4px; font-size: 13px; letter-spacing: .06em; font-variant-numeric: tabular-nums; transition: color .4s, text-shadow .4s; }
   #hudChain .kv i { font-family: "Times New Roman", serif; font-size: 15px; opacity: .6; margin-right: .45em; }
@@ -1331,7 +1334,7 @@ function makeNucleus(type, x, y, z, vz) {
   for (let i = 0; i < Z; i++) isP[idx[i]] = 1;
   const sh = shapeOf(Z, A);
   return { type, Z, A, x, y, z, vz, R: NUC_R * Math.cbrt(A / 236), us: u, u: deformPts(u, A, sh, new Float32Array(A * 3)), sh, isP, ph, ax: randDir(), ang: rand(0, TAU), w: rand(0.25, 0.6),
-           rot: new Float32Array(9), t: rand(0, 10), timer: 0, hitCool: 0, id: rnd() };
+           rot: new Float32Array(9), t: rand(0, 10), timer: 0, hitCool: 0, id: rnd(), obs: false };
 }
 // 238U + n -> 239U*: the neutron's binding energy (S_n of 239U, from the masses: 4.806 MeV) leaves as a gamma cascade
 const SN_U239 = sepN(92, 239) ?? 4.806;
@@ -1354,7 +1357,7 @@ function capture(n, b) {
   eAdd(SN_U239);
   flash(n.x, n.y, n.z, 0.2, COL.U238.halo, 1.2, 0.15);
   if (b.observe) {
-    focus = n; slowT = SLOW_LEN * 0.7;
+    focus = n; slowT = SLOW_LEN * 0.7; n.obs = true;
     log(`${isoHTML(238, 92)} + n → ${isoHTML(239, 92)}* → ${isoHTML(239, 92)} + γ${fmtMeV(SN_U239)}`, false, 3);
   } else if (state === ST_PLAY) log(`${isoHTML(238, 92)}(n,γ)${isoHTML(239, 92)} radiative capture`);
 }
@@ -1533,6 +1536,7 @@ function reflectFx(b) {
 // fission rate -> Cherenkov glow (heat ≈ fissions/s ÷ 0.8)
 let heat = 0, glow = 0;
 let timeLeft = 60, chainNow = 0, chainMax = 0, fissionCount = 0, chainTimer = 0;
+const REFL_POWER = 0.03, BREED_T = 5;   // a neutron turned back by the ship refills the gauge a little; breeding seen through the observe beam extends the run (s)
 const beamReady = () => ship.power >= 0.999;   // the beam draws on the ship's own gauge (the bar below): only full, and all of it
 let timeScale = 1, slowT = 0, focus = null, shake = 0, demoT = 0, spawnT = 0, firstFission = true;
 // the climax. The core is kept just below critical, so it is not criticality: it is a burst of fissions,
@@ -2372,7 +2376,7 @@ function update(rdt) {
     ship.cool = Math.max(0, ship.cool - rdt);
     if (ship.charge >= 0) ship.charge += rdt;
     ship.power = Math.min(1, ship.power + rdt * 0.07);
-    timeLeft -= rdt;
+    if (slowT <= 0) timeLeft -= rdt;            // the observe beam's telling does not count against the run
     if (timeLeft <= 0) endGame();
   }
   if (state === ST_TITLE) {
@@ -2424,6 +2428,11 @@ function update(rdt) {
           if (state === ST_PLAY) {
             log(`BREEDING fertile ${isoHTML(238, 92)} → fissile ${isoHTML(239, 94)} ${isoHTML(239, 93)} β⁻ decay`, false, 3);
             floatTag(`<i>BREEDING</i>${isoHTML(239, 94)}`, 'bred', n.x, n.y, n.z);
+            if (n.obs) {                      // seen from capture to 239Pu: new fuel, a longer cycle
+              n.obs = false; timeLeft += BREED_T; hud.time = -1;
+              const el = $('vTime'); el.classList.add('up'); requestAnimationFrame(() => requestAnimationFrame(() => el.classList.remove('up')));
+              floatTag(`<i>CYCLE</i>+${BREED_T} s`, 'bred', n.x, n.y + 0.6, n.z); SND.chime(70);
+            }
           }
         }
       }
@@ -2448,7 +2457,7 @@ function update(rdt) {
       const off = clamp((b.x - ship.x) / 1.5, -1, 1), offy = clamp((b.y - ship.y) / 0.9, -1, 1);
       const d = norm3([off * 0.6, offy * 0.4, -1]);
       b.vx = d[0] * b.speed; b.vy = d[1] * b.speed; b.vz = d[2] * b.speed; b.z = -0.35;
-      reflectFx(b); b.source = false;
+      reflectFx(b); b.source = false; ship.power = Math.min(1, ship.power + REFL_POWER);
     }
     if (b.z > ZNEAR && b.vz > 0 && !b.reflTried) { b.reflTried = true; if (rnd() < TUNE.refl) b.vz = -b.vz; }
     if (b.z > ZNEAR + 0.6 || b.age > 11) { b.dead = true; continue; }
@@ -4398,7 +4407,7 @@ function log(html, rare = false, dur = 2.2) {
   if (!rare && el.classList.contains('rare') && logT > 0) return;   // let a rare line finish
   el.innerHTML = html; el.classList.toggle('rare', rare); el.classList.add('show'); logT = dur;
 }
-const hud = { time: -1, chain: -1, max: -1, power: -1 };
+const hud = { time: -1, chain: -1, max: -1, power: -1, hold: -1 };
 function banner(big, sub, cls = '') {
   const b = $('banner');
   b.className = cls; b.innerHTML = `<div class="big">${big}</div><div class="sub2">${sub}</div>`;
@@ -4410,8 +4419,9 @@ function syncHUD(rdt) {
   if (state !== ST_PLAY) return;
   newFx(rdt);
   syncMeter(rdt);
-  const t = Math.max(0, Math.ceil(timeLeft));
+  const t = Math.max(0, Math.ceil(timeLeft)), hold = slowT > 0;
   if (hud.time !== t) { hud.time = t; $('vTime').textContent = t; }
+  if (hud.hold !== hold) { hud.hold = hold; $('vTime').classList.toggle('hold', hold); }
   if (hud.chain !== chainNow) {
     const el = $('vChain');
     if (chainNow > hud.chain && chainNow > 1) { el.classList.add('up'); requestAnimationFrame(() => requestAnimationFrame(() => el.classList.remove('up'))); }
